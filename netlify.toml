@@ -1,0 +1,12 @@
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "24"
+  NEXT_TELEMETRY_DISABLED = "1"
+
+# Netlify provides the current Next.js adapter automatically.
+# Configure only NEXT_PUBLIC_API_BASE_URL for the separately hosted FastAPI API.
+# Firebase Admin credentials and payment/JWT secrets must never be set here.

@@ -1,0 +1,64 @@
+# Environment and credentials
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
+credentials*.json
+secrets/
+.secrets/
+
+# Python and local tooling
+.venv/
+venv/
+.local/
+.cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# Node, Next.js and Netlify
+node_modules/
+.next/
+out/
+dist/
+build/
+.netlify/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Emulator state and diagnostics
+.firebase/
+emulator-data/
+*-debug.log*
+*.log
+
+# Pre-existing workspace artifacts are outside this fresh foundation
+/work/
+/database/
+/infra/
+*.zip
+*.7z
+*.tar
+*.gz
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
