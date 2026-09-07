@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { AuthProvider } from "@/components/auth-provider";
+import { PortalShell } from "@/components/layout/PortalShell";
 
 export const metadata: Metadata = {
   title: "OBSIDIAN | Symposium",
@@ -11,7 +13,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body><AuthProvider><PortalShell>{children}</PortalShell></AuthProvider></body>
     </html>
   );
 }

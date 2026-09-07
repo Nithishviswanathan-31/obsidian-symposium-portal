@@ -47,7 +47,7 @@ class FoundationTests(unittest.TestCase):
 
     def test_index_definitions_are_valid_and_unique(self):
         data = json.loads((ROOT / "firestore.indexes.json").read_text())
-        self.assertEqual(len(data["indexes"]), 29)
+        self.assertEqual(len(data["indexes"]), 31)
         signatures = set()
         schema = (ROOT / "docs/firestore-schema.md").read_text(encoding="utf-8")
         for index in data["indexes"]:
@@ -95,12 +95,33 @@ class FoundationTests(unittest.TestCase):
         for section in ("dependencies", "devDependencies"):
             self.assertEqual(package[section], lock["packages"][""][section])
 
-    def test_backend_has_no_runtime_database_or_auth_implementation(self):
+    def test_frontend_auth_contract_is_backend_owned(self):
+        required = (
+            "frontend/lib/auth.ts", "frontend/components/auth-provider.tsx",
+            "frontend/components/auth-form.tsx", "frontend/app/login/page.tsx",
+            "frontend/app/register/page.tsx", "frontend/app/account/page.tsx",
+        )
+        for relative in required:
+            self.assertTrue((ROOT / relative).is_file())
+        source = "\n".join((ROOT / relative).read_text(encoding="utf-8") for relative in required)
+        self.assertIn("/api/v1/auth/login", source)
+        self.assertIn("/api/v1/auth/register", source)
+        self.assertIn("/api/v1/auth/me", source)
+        self.assertIn("/api/v1/auth/logout", source)
+        self.assertIn('credentials: "include"', source)
+        self.assertNotIn("firebase-admin", source)
+        self.assertNotIn("JWT_SIGNING_KEY", source)
+        self.assertNotIn("password_hash", source)
+
+    def test_backend_uses_official_firestore_dependency_and_no_business_services(self):
         project = tomllib.loads((ROOT / "backend/pyproject.toml").read_text())
         dependencies = project["project"]["dependencies"]
-        self.assertEqual(len(dependencies), 3)
+        self.assertEqual(len(dependencies), 7)
         self.assertTrue(any(item.startswith("fastapi") for item in dependencies))
-        for layer in ("db", "repositories", "services"):
+        self.assertTrue(any(item.startswith("firebase-admin") for item in dependencies))
+        self.assertTrue(any(item.startswith("argon2-cffi") for item in dependencies))
+        self.assertTrue(any(item.startswith("PyJWT") for item in dependencies))
+        for layer in ("services",):
             code = (ROOT / "backend/app" / layer / "__init__.py").read_text()
             tree = ast.parse(code)
             self.assertEqual(len(tree.body), 1)

@@ -1,6 +1,6 @@
-# Repository tests — planned
+# Repository contract tests — implemented
 
-Implement contracts against an isolated Firestore Emulator when repositories exist.
-Cover stable IDs, create-if-absent claims, bounded cursor pagination, atomic retries
-and read-after-write behavior. Do not substitute a different runtime database.
-No repository tests or repositories are implemented in Phase 0.
+`test_primitives.py` checks bounded SDK calls, cursor scope, batch contracts,
+create-if-absent and the transaction wrapper using explicit unit doubles.
+Real Firestore behavior is tested separately in `backend/tests/emulator/`.
+Neither test layer implements or claims business workflows.

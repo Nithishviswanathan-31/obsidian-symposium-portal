@@ -11,6 +11,11 @@ dependencies = [
   "fastapi>=0.115,<1.0",
   "pydantic-settings>=2.7,<3.0",
   "uvicorn>=0.34,<1.0",
+  "firebase-admin>=7,<8",
+  "argon2-cffi>=23.1,<26",
+  "PyJWT>=2.10,<3",
+  "email-validator>=2.2,<3",
+  "razorpay>=2.0,<3.0",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +31,14 @@ addopts = "-ra --strict-markers"
 markers = [
   "unit: isolated unit checks",
   "api: FastAPI HTTP contract checks",
-  "repository: repository contract checks (future)",
-  "emulator: requires an isolated Firestore Emulator project (future)",
+  "repository: generic Firestore repository contract checks",
+  "emulator: requires an isolated Firestore Emulator project",
   "authorization: roles, assignment scope and ownership (future)",
 ]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["B017", "RUF059", "DTZ005", "C408"]
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true

@@ -1,7 +1,39 @@
 # Initial Firestore schema
 
-**Design only. No collections, repositories or business services exist yet.**
-Review this schema and the index plan before implementing any queries.
+**Phase 1: generic Firestore foundation implemented; business documents and workflows planned.**
+Central collection names, typed mutable document conventions, bounded repositories,
+batch operations and native transaction helpers now exist. No production business
+documents have been created. The business fields and lifecycle contracts below remain
+PLANNED; review them before implementing business queries or services.
+
+The implemented repository supports ascending document-ID pagination with an optional
+single scalar equality filter, direct ID lookup, unique-field lookup limited to two
+matches, one-RPC batch get (1–100 IDs), atomic batch create/replace (1–100 documents),
+and create-if-absent in a retried transaction. Lists default to 25 and cap at 100.
+Cursors bind the collection/filter and preserve the last ID without fetching that
+document again. A full final page may yield an empty next page. Cursors are positions,
+not authorization. There is no custom field sorting, offset, deletion helper, bulk scan,
+automatic version increment or domain permission implementation.
+
+**Index review:** these generic shapes use automatic single-field/document-name indexes.
+All 29 existing composite indexes below remain justified PLANNED business query shapes;
+no arbitrary or additional indexes were added for Phase 1. Their order and fields were
+reviewed against the table, and no index deployment is claimed.
+
+## Phase 2 authentication documents — IMPLEMENTED
+
+`users` adds `email`, `normalized_email`, `full_name`, `role`, `is_active`, private
+Argon2id `password_hash`, and internal `session_version` to the common mutable fields.
+New accounts are PARTICIPANT; PUBLIC is not stored. `participants/{user_id}` stores
+`user_id`, optional college/course/year/contact/profile fields, active state and common
+fields. User and participant creation is one transaction.
+
+`unique_claims/{sha256(namespace\\0normalized_email)}` stores one email claim and target
+user. `auth_sessions/{session_id}` stores user, timestamps, expiry, revocation and
+bounded metadata; it never stores a raw token. `password_reset_tokens/{random_id}`
+stores only a token hash, user ID, expiry and used state. Reset consumption, password
+replacement and session-version revocation are one transaction. Auth lookups are
+bounded; Phase 2 adds no composite indexes.
 
 ## Conventions and bounded access
 
@@ -9,6 +41,14 @@ Documents use string foreign IDs, UTC Firestore timestamps, integer paise and in
 score units. Common fields are `schema_version: 1`, `created_at`, `updated_at` and
 `version` (optimistic concurrency). Immutable records omit mutable timestamps/version.
 Use explicit nulls where listed; queried fields must always be present.
+
+IMPLEMENTED: `MutableDocument` also exposes string `id`, which comes from the Firestore
+document path and is omitted from the stored body. Conflicting stored IDs are rejected.
+Timezone-aware Python timestamps normalize to UTC; naive timestamps and reversed
+created/updated times are rejected. `Paise` and `ScoreUnits` are strict integers (no
+float/string/bool coercion); paise cannot be negative. Version/schema version start at
+1. Future transactional services must enforce optimistic versions; the base model
+does not implement that policy. Batch `replace` is explicitly a full-document upsert.
 
 `U` means a server-generated UUID persisted once. `H(a,b,...)` means lowercase SHA-256
 of a UTF-8 canonical JSON array of the typed string components (compact separators,
@@ -229,3 +269,54 @@ uniqueness claims. Indexes are configuration only; none have been deployed.
 
 References: [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions),
 [Firestore indexes](https://firebase.google.com/docs/firestore/query-data/index-overview).
+
+## Phase 3 fields and indexes
+
+`event_categories`, `events`, `venues`, and `schedules` use UTC timestamps and versioned
+typed documents. Deterministic claims in `unique_claims` protect normalized names and
+codes. Added indexes support public event visibility ordered by code and published
+schedules ordered by event date.
+
+Phase 4 adds `registrations`, `event_participations`, `teams`, `team_members`, and
+`payment_obligations`. `registration_claims` uses a deterministic hash of participant
+and event IDs for transactional duplicate protection. Team membership IDs are stable
+`team_id:participant_id` keys. Participation records preserve a roster snapshot at
+registration time. Payment obligations aggregate 20,000 paise per selected event and
+remain `PENDING`; registration status remains `DRAFT` until a later settlement phase.
+
+Phase 5 adds payment-order documents and uses `payment_webhook_events` for webhook
+idempotency. Obligation states are `PENDING`, `PAID`, `FAILED`, `CANCELLED`, and
+`REFUNDED`; orders record provider identifiers and immutable amounts. Full settlement
+sets `amount_paid_paise`, marks the obligation `PAID`, and confirms its registration in
+one transaction. Provider secrets remain server-only.
+
+Phase 6 uses `judges`, `judge_assignments`, `evaluation_criteria`, and
+`score_submissions`. Criteria contain an event, version, and ordered items with criterion
+IDs, maximum scores, and weights. Score documents retain judge, participation, event,
+criteria version, integer weighted totals, status, notes, and submission timestamp.
+
+Phase 7 uses `event_results` keyed by event participation, `result_ties` keyed by event
+and rank, and `certificates` keyed by participant/event/type/result. Result snapshots
+retain the submitted score payload used for aggregation. Certificate identifiers are
+public verification handles; ownership and publication are enforced by FastAPI.
+
+Phase 8 uses `attendance`, `notifications`, and `notification_recipients`. Attendance
+documents use event participation IDs as stable document IDs. Recipient documents use
+`notification_id:user_id`; notification claims in `unique_claims` deduplicate logical
+triggers without merging unrelated messages.
+
+Phase 9 reads the operational collections through bounded repositories for Admin lists and
+reports. Audit records use `audit_logs` with actor, action, entity, metadata, and timestamp;
+metadata must remain secret-free. No summary cache or secondary database was introduced.
+
+## Release validation
+
+The Phase 11 audit found no forbidden SQL runtime imports, no browser Firestore access, and no additional collections or indexes needed for stabilization. Emulator-dependent behavior must be validated once a supported Java runtime is available; production application code continues to fail closed when emulator configuration is invalid.
+
+## Phase 11.1 validation update
+
+The Java 21 emulator run passed all 19 emulator tests. Transaction claim checks use Firestore snapshot existence semantics, preserving deterministic uniqueness without introducing a second data store.
+
+## Phase 12 deployment boundary
+
+Production deployment changes no Firestore schema. Rules remain deny-all for browser clients, indexes deploy from `firestore.indexes.json`, and FastAPI remains the only operational authority through Firebase Admin SDK.

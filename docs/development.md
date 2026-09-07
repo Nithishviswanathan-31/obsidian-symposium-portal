@@ -1,142 +1,192 @@
-# Local development
+# Development — Phase 1
 
-## Prerequisites
+## IMPLEMENTED setup
 
-- Python 3.12–3.14 (3.12+ baseline).
-- Node.js 24 LTS and npm; the frontend declares Node 24.
-- Java 21+ and Firebase CLI for the emulator (not required for Phase 0 smoke checks).
+Prerequisites: Python 3.12–3.14, Node 24, and Java 21+ for the emulator. This workspace
+uses Python 3.14, Node 24, and the project-local Temurin Java 21 runtime under
+`work/jdk21`. Start commands from D:\OBSIDIAN.
 
-The framework/tooling guidance is based on [Next.js installation](https://nextjs.org/docs/app/getting-started/installation)
-and [Firebase emulator setup](https://firebase.google.com/docs/emulator-suite/connect_firestore).
-Only declared foundation dependencies are needed. No database, authentication,
-payment provider or Firebase browser SDK dependencies are installed for the app.
+Use .local/phase0-venv, created fresh in Phase 0 and updated for Phase 1; never activate
+the pre-existing root .venv or reuse old artifacts. All tool caches below stay local.
 
-## Fresh environments (PowerShell)
+### Python (PowerShell)
 
-All commands start in `D:\OBSIDIAN`. Do not use pre-existing environments or archives.
+    New-Item -ItemType Directory -Force .local/tmp | Out-Null
+    $env:TEMP = 'D:\OBSIDIAN\.local\tmp'
+    $env:TMP = $env:TEMP
+    python -m venv .local/phase0-venv
+    .local/phase0-venv/Scripts/python -m pip install --cache-dir .cache/pip -r backend/requirements.lock.txt
+    .local/phase0-venv/Scripts/python -m pip install --cache-dir .cache/pip --no-deps -e ./backend
+    if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 
-```powershell
-New-Item -ItemType Directory -Force .local/tmp | Out-Null
-$env:TEMP = 'D:\OBSIDIAN\.local\tmp'
-$env:TMP = $env:TEMP
-python -m venv .local/phase0-venv
-.local/phase0-venv/Scripts/python -m pip install --cache-dir .cache/pip -r backend/requirements.lock.txt
-.local/phase0-venv/Scripts/python -m pip install --cache-dir .cache/pip --no-deps -e ./backend
-if (-not (Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
-if (-not (Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend/.env.local }
-```
+The freeze includes Firebase Admin 7.5.0, its dependencies and test tools. It records
+Python 3.14/Windows resolution, not a cross-platform hash-verified lock. Verify the
+selected production platform before deployment. Example copy is an operator setup
+step: this phase does not create real environment files or credentials.
 
-Copy environment examples only if the destination does not already exist; never
-overwrite real configuration. No real `.env` files or secrets are created by Phase 0.
-Backend direct dependency ranges are in `backend/pyproject.toml`.
-`backend/requirements.lock.txt` records the tested dependency resolution, including
-test tools; install it before the editable package to reproduce that resolution.
-This freeze is from Python 3.14 on Windows and is not a cross-platform hashed lock.
-Review upgrades and rerun checks on the selected production host before release.
+### Official Firestore Emulator
 
-Start FastAPI in one terminal:
+    npm.cmd install --prefix .local/firebase-tools firebase-tools@15.29.0 --cache D:\OBSIDIAN\.cache\npm --no-fund --no-audit
+    $env:FIREBASE_EMULATORS_PATH = 'D:\OBSIDIAN\.local\firebase-emulators'
+    $env:XDG_CONFIG_HOME = 'D:\OBSIDIAN\.local\firebase-config'
+    $env:CI = 'true'
+    .local/firebase-tools/node_modules/.bin/firebase.cmd emulators:start --only firestore --project demo-obsidian
 
-```powershell
-.local/phase0-venv/Scripts/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
-```
+Use an explicit demo project, without login or production credentials. Firestore
+binds to 127.0.0.1:8080; UI binds to 127.0.0.1:4000. firebase.json references the
+deny-all rules and reviewed indexes. Data is ephemeral; no import/export or seed.
+The CLI downloads official emulator artifacts into the configured workspace cache.
 
-Start Next.js in another:
+For real isolated tests, stop any development emulator occupying port 8080, then:
 
-```powershell
-Set-Location D:\OBSIDIAN\frontend
-$env:NEXT_TELEMETRY_DISABLED = '1'
-npm.cmd ci --cache D:\OBSIDIAN\.cache\npm
-npm.cmd run dev
-```
+    powershell -NoProfile -File scripts/test_emulator.ps1
 
-Use `npm install` for the first resolution if a lockfile is unavailable. Commit the
-fresh lockfile, never copy a lockfile or node_modules from a previous implementation.
-Visit `http://localhost:3000` and `http://127.0.0.1:8000/health/live`.
-Interactive API docs are available at `/docs` outside production. The only application
-endpoint is liveness. No event catalogue, auth or payment API exists yet.
+The runner starts/stops its own official emulator using demo-obsidian-test-<8 hex>.
+The CLI and test project are identical so the rules apply to the tested database.
+Environment variables are restored afterward. Fixtures clean only exact created IDs.
+On Windows the runner also stops a lingering Java emulator only when both its local
+JAR path and this run's unique project argument match.
+Missing test opt-in is reported BLOCKED/skipped; explicitly invalid or unreachable
+test configuration fails. There is no database fallback or delete-all endpoint.
 
-## Environment variables
+See [Firebase emulator guidance](https://firebase.google.com/docs/emulator-suite/connect_firestore).
 
-| Variable | Location | Phase 0 / future behavior |
+### Run applications
+
+    .local/phase0-venv/Scripts/python -m uvicorn app.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
+
+In another terminal:
+
+    Set-Location D:\OBSIDIAN\frontend
+    if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+    $env:NEXT_TELEMETRY_DISABLED = '1'
+    npm.cmd ci --cache D:\OBSIDIAN\.cache\npm
+    npm.cmd run dev
+
+The frontend remains a launch notice. GET /health/live reports process liveness.
+GET /health/ready is 200 only when configured and reachable, otherwise 503; no writes.
+Local startup without project/host is allowed for liveness only; partial configuration
+is invalid. Production startup requires a project; identity/reachability is lazy.
+
+## Environment
+
+| Variable | Consumer | Actual meaning |
 | --- | --- | --- |
-| `APP_ENV` | backend | Consumed: development/test/production; production disables API docs |
-| `CORS_ORIGINS` | backend | Consumed: JSON array of explicit frontend origins; default empty, no wildcard |
-| `NEXT_PUBLIC_API_BASE_URL` | frontend | Reserved public API origin; no HTTP client yet |
-| `FIREBASE_PROJECT_ID` | backend | Reserved; `demo-obsidian` locally, explicit real ID later in production |
-| `FIRESTORE_EMULATOR_HOST` | backend | Reserved; `127.0.0.1:8080`, no URL scheme; must be absent in production |
-| `GOOGLE_APPLICATION_CREDENTIALS` | backend only | Reserved optional server-side credential file; prefer workload identity/ADC |
-| `JWT_SIGNING_KEY`, `JWT_ISSUER`, `JWT_AUDIENCE` | backend only | Reserved; unset until secure authentication is implemented |
-| `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_KEY_ID`, `PAYMENT_PROVIDER_KEY_SECRET`, `PAYMENT_WEBHOOK_SECRET` | backend only | Reserved; unset until a real adapter is configured and tested |
+| APP_ENV | backend | development/test/production; invalid values rejected |
+| CORS_ORIGINS | backend | Explicit-origin JSON array, default empty, wildcards rejected |
+| FIREBASE_PROJECT_ID | backend | demo- locally; explicit non-demo/non-test in production |
+| FIRESTORE_EMULATOR_HOST | backend | Loopback host:port, no scheme; required locally with project and ABSENT in production |
+| GOOGLE_APPLICATION_CREDENTIALS | server ADC | Optional externally injected credential file; prefer workload identity |
+| NEXT_PUBLIC_API_BASE_URL | frontend | Reserved non-secret API origin; no business client |
+| OBSIDIAN_TEST_PROJECT_ID | tests | Exact isolated demo-obsidian-test-<8 hex> project |
+| OBSIDIAN_TEST_EMULATOR_HOST | tests | Explicit loopback emulator host |
+| FIREBASE_EMULATORS_PATH / XDG_CONFIG_HOME | CLI | Local emulator cache / configuration |
+| JWT_* / PAYMENT_* | backend | Authentication and payment configuration; secrets are server-only |
 
-Backend resolves `.env` relative to `backend/` regardless of launch directory. Next.js
-loads `frontend/.env.local`. The root `.env.example` is a reference, not a shared
-configuration loader. `NEXT_PUBLIC_*` values are public build-time values; never put
-secrets there. Fee is a future server invariant, never an environment variable.
+Development/test uses APP_ENV=development (or test), FIREBASE_PROJECT_ID=demo-obsidian
+and FIRESTORE_EMULATOR_HOST=127.0.0.1:8080. Production uses APP_ENV=production,
+an explicit real project, emulator host absent (not empty), and available server ADC.
+Missing/invalid identity fails closed and readiness returns 503.
 
-## Firestore Emulator
-
-Once Firebase CLI is available, run from the repository root:
-
-```powershell
-firebase emulators:start --only firestore --project demo-obsidian
-```
-
-Use a demo project ID explicitly on every local command. No login or production
-credentials are required for the demo emulator. Firestore binds to loopback port 8080
-and emulator UI to loopback port 4000. No import, export, data seed or old project
-restore is part of setup. Emulator data is ephemeral by default.
-
-The future Admin SDK adapter will consume project ID and emulator host. Starting the
-emulator today does not connect the Phase 0 backend. A failed emulator connection
-must fail closed once implemented. The rules deny direct browser access; Admin SDK
-access is not governed by those client rules. Integration tests must use an isolated
-`demo-obsidian-test-<random>` project, never clear the developer or production project.
-
-Firebase CLI/Java installation and emulator launch are optional infrastructure setup,
-not completed or required business integration in this phase. Before production,
-validate index deployment in an isolated staging Firestore project: the emulator does
-not enforce all production composite-index requirements.
+Backend resolves backend/.env independently of launch directory; Next.js loads
+frontend/.env.local. The root template is a reference only. Backend Firebase settings,
+credentials and private keys never belong in NEXT_PUBLIC_* or Netlify variables.
 
 ## Checks
 
-```powershell
-Set-Location D:\OBSIDIAN
-python scripts/check_foundation.py
-.local/phase0-venv/Scripts/python -m pytest backend/tests -c backend/pyproject.toml
-Set-Location frontend
-npm.cmd run lint
-npm.cmd run typecheck
-$env:NEXT_TELEMETRY_DISABLED = '1'
-npm.cmd run build
-```
+    python scripts/check_foundation.py
+    .local/phase0-venv/Scripts/python -m compileall -q backend/app backend/tests
+    .local/phase0-venv/Scripts/python -m pytest backend/tests -c backend/pyproject.toml -m 'not emulator' -p no:cacheprovider
+    .local/phase0-venv/Scripts/python -m pip check
+    powershell -NoProfile -File scripts/test_emulator.ps1
 
-The standard-library structural suite requires no installation. The backend suite
-covers the implemented liveness/configuration surface only. Repository, emulator and
-authorization suites are documented directories, not passing placeholder tests.
-No business or end-to-end coverage is claimed. See [testing strategy](testing.md).
-The frontend typecheck generates Next.js route types first, so it also works before
-the first build on a clean checkout.
+Run npm.cmd run lint and npm.cmd run typecheck from frontend. Ruff and MyPy run from the
+project-local Python environment alongside compile, pytest and typed-model contracts.
+ESLint 9 is pinned for Next.js plugin compatibility despite its deprecation warning.
+Starlette TestClient has upstream httpx/AnyIO deprecation warnings.
 
-Known tooling limitations: ESLint is pinned to 9.39.5 because the React/import/a11y
-plugins bundled by the selected Next.js config do not support ESLint 10. npm reports
-that ESLint 9 is deprecated; review this development-tool pin when the plugins update.
-The current Starlette test client also emits upstream httpx/AnyIO deprecation warnings.
-These do not imply authentication, database integration or business coverage.
+## Historical foundation notes
 
-## Deployment preparation
+The 29 composite indexes describe justified future business queries. Current ID and
+single equality primitives need no new composite indexes. Emulator tests do not prove
+production index readiness; staging index/IAM validation remains a release gate.
+Business services, authentication, payment providers and reporting were added in later
+phases. Netlify hosts Next.js; FastAPI is deployed separately with server-side Firestore
+identity when production credentials are configured.
 
-The root `netlify.toml` sets base `frontend`, build `npm run build` and publish `.next`.
-Netlify provides its Next.js adapter. Set the public API URL in Netlify after a
-separate FastAPI host exists. Deploy FastAPI using a Python-capable HTTPS runtime,
-appropriate worker configuration and least-privilege Firestore IAM. Do not place
-FastAPI or Admin credentials in the frontend build. Database rules/index deployment,
-production credentials, JWT keys, provider setup and domain/cookie policy are future
-release work. No deployment has been attempted in Phase 0.
+## Phase 2 authentication
 
-## Workspace safety
+For local auth tests, configure the backend with a non-committed key of at least 32
+characters:
 
-Never delete the repository root or recursively remove project source. No source
-cleanup is part of this foundation. If generated artifacts eventually need removal,
-resolve and verify the exact absolute path lies inside `D:\OBSIDIAN` and belongs to
-the intended generated directory first. Do not inspect, import or build from excluded
-pre-existing artifacts. Use only the new manifests and documented entry points.
+    APP_ENV=test
+    FIREBASE_PROJECT_ID=demo-obsidian
+    FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+    JWT_SIGNING_KEY=<random-secret-at-least-32-characters>
+
+The auth API is `/api/v1/auth/register`, `/login`, `/logout`, `/me`,
+`/password-reset/request`, and `/password-reset/confirm`. Reset requests always return
+the same generic message. Development/test reset delivery is exposed only through the
+in-process test service hook; it is never returned by HTTP. The frontend only needs
+`NEXT_PUBLIC_API_BASE_URL`; its auth cookie is HttpOnly and no signing secret is public.
+
+Production rejects emulator settings and requires a non-demo project, ADC/workload
+identity, and a non-test signing key. Refresh tokens, email delivery and dashboards are
+not implemented.
+
+Never delete the repository root, run git clean/reset --hard or recursively clean
+source directories. Any future generated-artifact cleanup requires verification of
+its exact generated absolute path inside D:\OBSIDIAN. No source files are deleted
+and no release ZIP is created in Phase 2.
+
+## Phase 3 event development
+
+Run `scripts/seed_phase3.py` explicitly with either a local emulator and `demo-*`
+project or the named production reference project `obsidian-b25e6`. It creates only
+the Programming category and BYTE-KNIGHT reference event, validates existing records,
+and never deletes or updates documents. The frontend calls FastAPI for events and never
+uses Firebase credentials.
+
+Phase 4 participant routes are `/api/v1/me/teams` and `/api/v1/me/registrations`.
+Registrations are drafts with pending obligations; no provider checkout or fake payment
+success is exposed. `scripts/seed_phase3.py` remains the only explicit development seed.
+
+Payment configuration is server-side (`PAYMENT_PROVIDER`, provider credentials and
+webhook secret). The deterministic test provider is accepted only in `APP_ENV=test`;
+missing provider configuration returns a controlled 503. Browser code receives only
+normalized payment state and never provider secrets.
+
+Judging routes are `/api/v1/judge/*` and `/api/v1/admin/judging/*`. JUDGEs see only
+active assigned events; ADMIN manages profiles, assignments, and criteria. Final result
+publication is not implemented.
+
+Result routes are `/api/v1/me/results`, `/api/v1/admin/results/*`, and the published
+public event-result route. Certificate routes require published results and participant
+ownership; verification uses the public certificate identifier and returns safe fields.
+
+Attendance routes are `/api/v1/me/attendance` and `/api/v1/admin/attendance/*`.
+Notification routes are `/api/v1/me/notifications*` and `/api/v1/admin/notifications`.
+All browser data access remains through FastAPI.
+
+Admin dashboard and reports are available under `/admin` and `/admin/reports`; report APIs
+are `/api/v1/admin/dashboard` and `/api/v1/admin/reports/{kind}.{format}`. Export rows are
+bounded to 100 records per request and use Firestore as the only source of truth.
+
+The frontend route tree mirrors the API domains: `/events`, `/participant/*`, `/judge/*`,
+and `/admin/*`. Configure `NEXT_PUBLIC_API_BASE_URL` per deployment; localhost is only the
+development fallback.
+
+## Phase 11 validation
+
+Use `.local/phase0-venv` for Ruff, MyPy, pytest, compilation, and the runtime import audit.
+The emulator suite runs with the project-local Java 21 runtime. Frontend typecheck, lint,
+and the production build pass in an approved process environment. Do not replace live
+API data with mocks to work around environment issues.
+
+## Phase 11.1 environment setup
+
+When Windows process restrictions cause `next build` to report `spawn EPERM`, run the build in an approved process environment; the application configuration does not need to disable validation. The emulator can use the project-local `work/jdk21/jdk-21.0.12.1+1` runtime by setting `JAVA_HOME` and prepending its `bin` directory for the emulator process only.
+
+## Phase 12 deployment configuration
+
+See [production-deployment.md](production-deployment.md) for the required/optional/development-only environment matrix, backend startup command, Firebase rules/index deployment, Netlify settings, smoke plan, and rollback guidance. The `.env.example` files are templates only; no `.env` or credential files are created.

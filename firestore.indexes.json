@@ -4,6 +4,24 @@
       "collectionGroup": "events",
       "queryScope": "COLLECTION",
       "fields": [
+        {"fieldPath": "is_active", "order": "ASCENDING"},
+        {"fieldPath": "is_published", "order": "ASCENDING"},
+        {"fieldPath": "status", "order": "ASCENDING"},
+        {"fieldPath": "code", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "schedules",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {"fieldPath": "is_published", "order": "ASCENDING"},
+        {"fieldPath": "event_date", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "events",
+      "queryScope": "COLLECTION",
+      "fields": [
         {
           "fieldPath": "active",
           "order": "ASCENDING"

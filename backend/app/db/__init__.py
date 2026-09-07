@@ -1,1 +1,1 @@
-"""Reserved for the Firebase Admin SDK connection; no client exists in Phase 0."""
+"""Firebase Admin connection, safety checks and dependency boundary."""

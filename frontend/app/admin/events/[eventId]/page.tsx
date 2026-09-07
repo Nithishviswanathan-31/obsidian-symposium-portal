@@ -1,0 +1,53 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { useParams, useRouter } from "next/navigation";
+
+import { adminEvent, eventFormPayload, updateAdminEvent, type EventItem } from "@/lib/events";
+
+function checked(value: boolean) { return value ? { defaultChecked: true } : {}; }
+
+export default function EditEventPage() {
+  const { eventId } = useParams<{ eventId: string }>();
+  const router = useRouter();
+  const [item, setItem] = useState<EventItem | null>(null);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => { if (eventId) adminEvent(eventId).then(setItem).catch(() => setError("Event could not be loaded.")); }, [eventId]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setError(""); setSaving(true);
+    try { await updateAdminEvent(eventId, eventFormPayload(event.currentTarget)); router.push("/admin/events"); }
+    catch { setError("Event could not be saved. Check the fields and your Admin access."); }
+    finally { setSaving(false); }
+  }
+
+  if (!item) return <main><p className="eyebrow">Admin / Events</p><h1>Edit event</h1>{error ? <p className="form-error" role="alert">{error}</p> : <p className="form-note">Loading event…</p>}</main>;
+
+  return <main><p className="eyebrow">Admin / Events</p><h1>Edit event</h1><p className="form-note">Update the live event details used by the public View Event page. The official fee remains ₹200.</p><form className="auth-form" onSubmit={submit}>
+    <label>Code<input name="code" required defaultValue={item.code} /></label>
+    <label>Name<input name="name" required defaultValue={item.name} /></label>
+    <label>Short label<input name="short_label" required defaultValue={item.short_label} /></label>
+    <label>Category ID<input name="category_id" required defaultValue={item.category_id} /></label>
+    <label>Capability<select name="capability" defaultValue={item.capability}><option>INDIVIDUAL</option><option>TEAM</option></select></label>
+    <label>Fee (paise)<input value="20000" readOnly /></label>
+    <label>Description<textarea name="description" rows={4} defaultValue={item.description ?? ""} /></label>
+    <label>Eligibility<textarea name="eligibility" rows={4} defaultValue={item.eligibility ?? ""} /></label>
+    <label>Environment<textarea name="environment" rows={3} defaultValue={item.environment ?? ""} /></label>
+    <label>Duration / time control<textarea name="duration" rows={3} defaultValue={item.duration ?? ""} /></label>
+    <label>Mechanics<textarea name="mechanics" rows={4} defaultValue={item.mechanics ?? ""} /></label>
+    <label>Rules<textarea name="rules" rows={4} defaultValue={item.rules ?? ""} /></label>
+    <label>Restrictions<textarea name="restrictions" rows={4} defaultValue={item.restrictions ?? ""} /></label>
+    <label>Judging / evaluation criteria<textarea name="judging" rows={4} defaultValue={item.judging ?? ""} /></label>
+    <label>Minimum team size<input name="min_team_size" type="number" min="2" defaultValue={item.min_team_size ?? ""} /></label>
+    <label>Maximum team size<input name="max_team_size" type="number" min="2" defaultValue={item.max_team_size ?? ""} /></label>
+    <label>Capacity<input name="capacity" type="number" min="1" defaultValue={item.capacity ?? ""} /></label>
+    <label>Status<select name="status" defaultValue={item.status}><option>DRAFT</option><option>OPEN</option><option>CLOSED</option><option>INACTIVE</option></select></label>
+    <label className="form-check"><input name="registration_open" type="checkbox" {...checked(item.registration_open)} /> Registration open</label>
+    <label className="form-check"><input name="is_active" type="checkbox" {...checked(item.is_active)} /> Active</label>
+    <label className="form-check"><input name="is_published" type="checkbox" {...checked(item.is_published)} /> Published</label>
+    <label className="form-check"><input name="waitlist_enabled" type="checkbox" {...checked(item.waitlist_enabled)} /> Waitlist enabled</label>
+    <button disabled={saving}>{saving ? "Saving…" : "Save event"}</button>{error && <p className="form-error" role="alert">{error}</p>}
+  </form></main>;
+}

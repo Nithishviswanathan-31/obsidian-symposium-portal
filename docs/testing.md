@@ -1,26 +1,45 @@
-# Testing strategy — foundation only
+# Testing strategy — Phase 1 foundation
 
-Tests are introduced with each implemented boundary. The initial executable checks
-exercise file/configuration structure and the real FastAPI liveness surface. There
-are no skipped/pass-only business tests that imply missing functionality works.
+IMPLEMENTED: configuration, initialization, typed-document, collection, repository,
+safety, SQL-import/dependency and API contract tests. Real emulator tests separately
+exercise SDK persistence, concurrency, transactions, batch atomicity and deny-all rules.
+The emulator marker is never replaced by test doubles. Without explicit test project
+and host it skips with a BLOCKED reason; configured but unreachable infrastructure fails.
 
-| Layer | Location | Phase 0 |
+| Layer | Location | Phase 1 |
 | --- | --- | --- |
 | Structure | `tests/test_foundation.py` | Standard-library checks of foundation files and invariants |
-| Unit | `backend/tests/unit/` | Settings validation |
-| API | `backend/tests/api/` | Liveness, limited API surface, production docs disabled |
-| Repository | `backend/tests/repositories/` | Planned Firestore contracts |
-| Integration | `backend/tests/emulator/` | Planned emulator workflows and transactions |
+| Unit | `backend/tests/unit/` | Config, safety, singleton/ADC, documents, collections, SQL gate |
+| API | `backend/tests/api/` | Liveness/readiness, no credential output, production docs disabled |
+| Repository | `backend/tests/repositories/` | Bounded SDK interaction contracts using explicit unit doubles |
+| Integration | `backend/tests/emulator/` | Real persistence, races, pagination, rollback, batch atomicity, browser denial |
 | Authorization | `backend/tests/authorization/` | Planned role, ownership and judge-scope tests |
 | Frontend | `frontend/` | Typecheck, lint and build; interaction tests added with features |
 
 Use pytest markers from `backend/pyproject.toml`. API tests use FastAPI TestClient;
 see [FastAPI testing](https://fastapi.tiangolo.com/tutorial/testing/).
-Future repository tests must execute against Firestore Emulator, not SQLite or an
-in-memory database standing in for transaction semantics. Pure unit tests may use
-explicit test doubles for external provider responses; they never enter production.
+Repository contract doubles verify call shape and fail-before-I/O validation; they do
+not prove transaction semantics. Those are tested with the actual Firestore Emulator.
+There is no alternate operational database. No business or provider behavior is claimed.
 
-## Required future acceptance matrix
+## Run Phase 1 tests
+
+From the root, use the project-local Python environment:
+
+    .local/phase0-venv/Scripts/python -m pytest backend/tests -c backend/pyproject.toml -m 'not emulator' -p no:cacheprovider
+    powershell -NoProfile -File scripts/test_emulator.ps1
+
+The runner starts the official emulator with a random `demo-obsidian-test-<8 hex>`
+project, passes that same project to tests, then stops it. Test fixtures delete only
+their exact recorded IDs after the safety guard and client-project checks; no wipe
+endpoint is used. Do not set test variables to a running development or production
+project. Production ADC success is covered by SDK doubles, not real production access.
+The test fixture allows one ten-second emulator warm-up read before testing the
+separate two-second readiness contract. On Windows, the runner stops a lingering Java
+process only when both its exact workspace emulator JAR path and unique project ID
+match this run. It never stops unrelated Java processes.
+
+## PLANNED business acceptance matrix — NOT IMPLEMENTED
 
 | Workflow | Cases before the feature can ship |
 | --- | --- |
@@ -53,4 +72,75 @@ Emulator tests cannot prove production IAM, index readiness or real provider beh
 Before launch, add isolated staging checks for deployed indexes and least-privilege IAM,
 provider sandbox signature/settlement tests, and full browser → FastAPI → Firestore
 workflows. Production smoke tests must not create real charges or expose secrets.
-These are future gates, not Phase 0 results.
+These are future gates, not Phase 2 results.
+
+## Phase 2 authentication coverage — IMPLEMENTED
+
+The emulator suite covers atomic user/participant creation, deterministic email claims,
+concurrent duplicate registration, Argon2id non-disclosure, successful/wrong/inactive
+login, `/me`, logout/revocation, malformed/issuer/audience/algorithm JWT rejection,
+generic reset requests, one-use and expired reset tokens, reset session-version
+revocation, PARTICIPANT/JUDGE/ADMIN helper behavior and ownership isolation. Unit/API
+contracts cover configuration, secret sanitization, security headers and the no-SQL
+runtime gate. Frontend lint, typecheck and production build validate its cookie-based
+request contract; no mock auth data exists.
+
+## Phase 3 coverage
+
+Phase 3 covers category/event/venue/schedule validation, uniqueness, fixed pricing,
+BYTE-KNIGHT invariants, public visibility and Admin authorization. Transaction tests
+require the Firestore emulator and are never replaced by mocks.
+
+Phase 4 coverage adds participant ownership isolation, individual/team eligibility,
+duplicate and concurrent registration claims, team membership uniqueness, roster
+snapshots, registration history/detail, aggregate 20,000-paise obligations, and
+non-confirmation before payment settlement.
+
+Phase 5 checks cover fixed integer-paise pricing, ownership, provider-unconfigured
+fail-closed behavior, order retry identity, amount/currency/signature validation,
+settlement confirmation, failed-payment safety, webhook idempotency and Admin payment
+visibility.
+
+Phase 6 covers JUDGE role enforcement, assignment scope and duplicate claims, criteria
+version transitions, assigned participant reads, score validation, draft/submitted
+lifecycle, immutable submissions, deterministic weighted aggregation, and multi-judge
+isolation.
+
+Phase 7 covers deterministic aggregation/ranking, equal-score ties, idempotent repeated
+finalization/publication, immutable snapshots, participant/team result visibility,
+certificate eligibility and duplicate claims, publication/ownership, verification, and
+certificate download boundaries.
+
+Phase 8 covers transactional check-in/check-out transitions, duplicate and ownership
+protection, recipient read state, notification deduplication, Admin-only creation, and
+participant notification isolation.
+
+Phase 9 checks cover Admin authorization, dashboard/report access, deterministic report
+headers and export formats, secret exclusion, bounded report limits, and audit creation.
+
+Phase 10 verification audits route coverage, frontend API contracts, no-browser-secret and
+no-mock-data rules, TypeScript, lint, and production build behavior.
+
+## Phase 11 release validation
+
+The historical Phase 11 checks recorded the Java 25 and Windows process limitations of
+that environment. Phase 11.1 resolved them with project-local Java 21 and an approved
+build process; the final Phase 13 audit records the current results below.
+
+## Phase 13 final audit
+
+The historical Phase 11 environment blockers are resolved: the project-local Java 21
+runtime runs all 19 emulator tests, and the Next.js production build completes in an
+approved process environment. The current final audit also passes backend tests, Ruff,
+MyPy, compile, runtime import checks, frontend typecheck/lint/build, security gates, and
+the SQL, mock-data, pricing, and localhost audits. Live Firebase and Razorpay checks are
+reported as NOT CONFIGURED when production credentials are absent; no production data or
+real payment transaction is used by the test suite.
+
+## Phase 11.1 validation update
+
+The complete Firestore Emulator suite now passes: 19 tests. The Next.js production build now passes when run outside the restricted process sandbox and produces all 34 routes. The emulator run also validated the corrected transaction uniqueness checks.
+
+## Phase 12 deployment validation
+
+Production configuration validation covers production JWT secret requirements, emulator rejection, explicit CORS, deny-all browser Firestore rules, secret exclusion, zero runtime SQL imports, and the Netlify/Next build settings. Payment provider absence remains an explicit fail-closed state.

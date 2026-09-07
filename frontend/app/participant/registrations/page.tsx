@@ -1,0 +1,3 @@
+"use client";
+import Link from "next/link"; import {useEffect,useState} from "react"; import {listRegistrations,Registration} from "@/lib/registrations";
+export default function MyRegistrations(){const [items,setItems]=useState<Registration[]>([]);const [error,setError]=useState("");useEffect(()=>{listRegistrations().then(setItems).catch(()=>setError("Sign in to view registrations."))},[]);return <main><p className="eyebrow">Participant / Registrations</p><h1>Registration history</h1>{error&&<p className="form-error">{error}</p>}{!items.length&&!error&&<p>No registrations yet.</p>}<ul>{items.map(r=><li key={r.id}><Link href={`/participant/registrations/${r.id}`}>{r.registration_number}</Link> · {r.status} · {r.payment.status}</li>)}</ul></main>}

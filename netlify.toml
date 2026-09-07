@@ -6,6 +6,8 @@
 [build.environment]
   NODE_VERSION = "24"
   NEXT_TELEMETRY_DISABLED = "1"
+  # Set NEXT_PUBLIC_API_BASE_URL in Netlify's environment settings to the
+  # deployed FastAPI HTTPS origin. It is intentionally absent from source.
 
 # Netlify provides the current Next.js adapter automatically.
 # Configure only NEXT_PUBLIC_API_BASE_URL for the separately hosted FastAPI API.

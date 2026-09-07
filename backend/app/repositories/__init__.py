@@ -1,1 +1,1 @@
-"""Reserved for bounded Firestore access and transaction primitives."""
+"""Bounded generic Firestore primitives. Business repositories are not implemented."""

@@ -1,10 +1,11 @@
-# Emulator integration tests — planned
+# Emulator integration tests — implemented, explicit opt-in required
 
-Use a per-run `demo-obsidian-test-<random>` project ID and loopback emulator host.
-Before any write or cleanup, refuse a missing emulator host or non-demo project ID.
-Cleanup must be limited to the exact test project; never target production.
-No destructive cleanup helper or database client is implemented in Phase 0.
+Run `scripts/test_emulator.ps1` from PowerShell. It starts the official emulator with
+a new `demo-obsidian-test-<8 hex>` project and passes the same project to the tests.
+Missing explicit test host/project skips these tests with a BLOCKED reason. Explicit
+but invalid/unreachable configuration fails. Cleanup deletes only the exact IDs each
+test created, after checking emulator mode and exact-project confirmation. No wipe API.
 
-See `docs/testing.md` for concurrency, payment, judging and security scenarios.
-Tests will use Firebase Admin SDK for API persistence and unauthenticated Firestore
-requests to verify deny-all browser rules. Admin SDK tests alone cannot test rules.
+Tests exercise the real Admin SDK, pagination, batch atomicity, create-if-absent races,
+transaction concurrency/rollback and anonymous REST access denial. No business data
+is seeded and no production Firebase project is contacted.

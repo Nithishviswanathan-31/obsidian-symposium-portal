@@ -23,6 +23,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+pytest-cache-files-*/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -37,6 +38,9 @@ out/
 dist/
 build/
 .netlify/
+# Next.js-generated local agent guidance
+frontend/AGENTS.md
+frontend/CLAUDE.md
 *.tsbuildinfo
 coverage/
 playwright-report/

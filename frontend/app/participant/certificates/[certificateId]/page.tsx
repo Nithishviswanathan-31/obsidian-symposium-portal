@@ -1,0 +1,1 @@
+"use client";import{useParams}from"next/navigation";import{downloadCertificate}from"@/lib/results";export default function CertificateDetail(){const{certificateId}=useParams<{certificateId:string}>();return <main><p className="eyebrow">Certificate</p><h1>{certificateId}</h1><a href={downloadCertificate(certificateId)}>Download certificate</a></main>}

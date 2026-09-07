@@ -1,46 +1,37 @@
 # OBSIDIAN
 
-Fresh Symposium Registration & Event Management Portal. **Phase 0: foundation only.**
+Fresh Symposium Registration & Event Management Portal. **Phase 1: Firestore foundation only.**
 
-Next.js, TypeScript and React on Netlify → FastAPI → Firebase Admin SDK → Cloud Firestore.
-Firestore will be the only operational database; local development will use the Firestore Emulator.
-No previous implementation, archive, data, dependencies, or migrations are reused.
+Next.js / React / TypeScript on Netlify → FastAPI → Firebase Admin SDK → Cloud Firestore.
+Firestore is the only operational database; local access requires a loopback emulator
+and an explicit demo project. No previous implementation or archive is reused.
 
-## Current scope
+## IMPLEMENTED
 
-- Minimal Next.js application and FastAPI process-liveness endpoint.
-- Deny-all browser Firestore rules, emulator configuration and proposed query indexes.
-- Schema, architecture, environment templates and test strategy.
-- No database client, authentication, registration, payment, judging or other business services.
-- No production event catalogue, seed data, credentials, deployment or provider integration.
+- Firebase Admin client, production ADC configuration and strict emulator safety.
+- Central collection names, typed documents and generic bounded repositories.
+- Document-ID cursors, batch get/write, native transactions and create-if-absent.
+- Process liveness and separate Firestore readiness with sanitized responses.
+- Deny-all browser rules, reviewed index plan and unit/API/emulator foundation tests.
+- Minimal Next.js launch notice retained from Phase 0.
 
-## Start here
+## NOT IMPLEMENTED
 
-Read [development](docs/development.md) for setup and checks,
-[architecture](docs/architecture.md) for boundaries,
-[Firestore schema](docs/firestore-schema.md) for collections and transactions,
-and [testing](docs/testing.md) for future acceptance criteria.
+Authentication, registration, payments, judging, results, certificates, notifications,
+attendance, Admin workflows and complete frontend features. No production documents,
+credentials, deployment or release ZIP. Phase 2 has not started.
 
-```text
-backend/app/    FastAPI composition, configuration and layer boundaries
-backend/tests/  Unit, repository, emulator, API and authorization test structure
-frontend/      Next.js App Router application
-tests/         Cross-project foundation checks
-docs/          Design and development documentation
-scripts/       Safe local verification
-```
+Read [development](docs/development.md), [architecture](docs/architecture.md),
+[Firestore schema](docs/firestore-schema.md) and [testing](docs/testing.md).
 
-Run the dependency-free structural check from the repository root:
+Run the structural check from the root:
 
-```powershell
-python scripts/check_foundation.py
-```
+    python scripts/check_foundation.py
 
-`GET /health/live` reports process liveness only. It does not report database readiness.
-The frontend states that registration is not open and contains no invented events.
+The project-local environment is .local/phase0-venv (name retained, dependencies updated
+for Phase 1). Pre-existing .venv, work, database and infra artifacts remain unused.
 
-The existing workspace directories and generated artifacts were left untouched. Commands
-in this project use a newly created environment under `.local/`; never activate or import
-the pre-existing `.venv`, `work`, `database`, or `infra` directories.
-
-Phase 1 has not started. This foundation is not a launch-ready portal.
+GET /health/live reports process liveness; GET /health/ready reports Firestore
+configuration and reachability. Phase 2 also provides backend-owned authentication,
+users, participants, roles, sessions, reset and a minimal login/register/protected
+frontend foundation. Event business services remain absent; this is not launch-ready.

@@ -1,1 +1,1 @@
-"""HTTP routers. Only process liveness is available in Phase 0."""
+"""Health routers only: process liveness and Firestore readiness."""
