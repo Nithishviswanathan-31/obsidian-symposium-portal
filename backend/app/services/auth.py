@@ -151,7 +151,13 @@ class AuthService:
             return None
         return ParticipantDocument.from_firestore(snapshot.id, snapshot.to_dict())
 
-    def register(self, *, email: str, full_name: str, password: str) -> tuple[dict[str, Any], str]:
+    def register(
+        self, *, email: str, full_name: str, password: str,
+        contact_phone: str | None = None, whatsapp_number: str | None = None,
+        college: str | None = None, department: str | None = None,
+        course: str | None = None, student_id: str | None = None,
+        year_of_study: int | None = None, semester: int | None = None,
+    ) -> tuple[dict[str, Any], str]:
         normalized = normalize_email(email)
         password_hash = self.hash_password(password)
         user_id = uuid4().hex
@@ -160,7 +166,12 @@ class AuthService:
             id=user_id, email=email.strip(), normalized_email=normalized, full_name=full_name.strip(),
             password_hash=password_hash, created_at=now, updated_at=now,
         )
-        participant = ParticipantDocument(id=user_id, user_id=user_id, created_at=now, updated_at=now)
+        participant = ParticipantDocument(
+            id=user_id, user_id=user_id, contact_phone=contact_phone,
+            whatsapp_number=whatsapp_number, college=college, department=department,
+            course=course, student_id=student_id, year_of_study=year_of_study,
+            semester=semester, created_at=now, updated_at=now,
+        )
         claim_ref = self.client.collection(SupportingCollection.UNIQUE_CLAIMS.value).document(
             claim_id("user-email", normalized)
         )
@@ -196,6 +207,17 @@ class AuthService:
             raise
         _, token = self._create_session(user)
         return self._public_user(user), token
+
+    def update_participant(self, user_id: str, data: dict[str, Any]) -> ParticipantDocument | None:
+        participant = self.get_participant(user_id)
+        if participant is None:
+            return None
+        merged = participant.model_dump()
+        merged.update(data)
+        merged["updated_at"] = _now()
+        updated = ParticipantDocument.model_validate(merged)
+        self._participant_ref(user_id).set(updated.to_firestore())
+        return updated
 
     def create_judge(self, *, email: str, full_name: str, password: str) -> dict[str, Any]:
         """Provision a judge account and profile without creating a participant record."""

@@ -18,9 +18,13 @@ type ParticipantDraft = {
   full_name: string;
   password: string;
   contact_phone: string;
+  whatsapp_number: string;
   college: string;
+  department: string;
   course: string;
+  student_id: string;
   year_of_study: string;
+  semester: string;
 };
 
 const emptyParticipant: ParticipantDraft = {
@@ -28,9 +32,13 @@ const emptyParticipant: ParticipantDraft = {
   full_name: "",
   password: "",
   contact_phone: "",
+  whatsapp_number: "",
   college: "",
+  department: "",
   course: "",
+  student_id: "",
   year_of_study: "",
+  semester: "",
 };
 
 export default function AdminOnSpotPage() {
@@ -102,9 +110,13 @@ export default function AdminOnSpotPage() {
         full_name: participantDraft.full_name,
         password: participantDraft.password,
         contact_phone: participantDraft.contact_phone,
+        whatsapp_number: participantDraft.whatsapp_number,
         college: participantDraft.college,
+        department: participantDraft.department,
         course: participantDraft.course,
+        student_id: participantDraft.student_id,
         year_of_study: participantDraft.year_of_study ? Number(participantDraft.year_of_study) : null,
+        semester: participantDraft.semester ? Number(participantDraft.semester) : null,
       });
       setSelectedParticipant(created);
       setTeamId("");
@@ -175,9 +187,13 @@ export default function AdminOnSpotPage() {
           <label>Email<input type="email" value={participantDraft.email} onChange={(event) => setParticipantDraft({ ...participantDraft, email: event.target.value })} required /></label>
           <label>Participant login password<input type="password" minLength={8} autoComplete="new-password" value={participantDraft.password} onChange={(event) => setParticipantDraft({ ...participantDraft, password: event.target.value })} required /></label>
           <label>Phone<input value={participantDraft.contact_phone} onChange={(event) => setParticipantDraft({ ...participantDraft, contact_phone: event.target.value })} /></label>
+          <label>WhatsApp<input value={participantDraft.whatsapp_number} onChange={(event) => setParticipantDraft({ ...participantDraft, whatsapp_number: event.target.value })} /></label>
           <label>College<input value={participantDraft.college} onChange={(event) => setParticipantDraft({ ...participantDraft, college: event.target.value })} /></label>
+          <label>Department<input value={participantDraft.department} onChange={(event) => setParticipantDraft({ ...participantDraft, department: event.target.value })} /></label>
           <label>Course<input value={participantDraft.course} onChange={(event) => setParticipantDraft({ ...participantDraft, course: event.target.value })} /></label>
+          <label>Student ID / register number<input value={participantDraft.student_id} onChange={(event) => setParticipantDraft({ ...participantDraft, student_id: event.target.value })} /></label>
           <label>Year of study<input type="number" min={1} max={10} value={participantDraft.year_of_study} onChange={(event) => setParticipantDraft({ ...participantDraft, year_of_study: event.target.value })} /></label>
+          <label>Semester<input type="number" min={1} max={12} value={participantDraft.semester} onChange={(event) => setParticipantDraft({ ...participantDraft, semester: event.target.value })} /></label>
           <button type="submit" disabled={creatingParticipant}>{creatingParticipant ? "Creating…" : "Create and select participant"}</button>
         </form>
       </section>

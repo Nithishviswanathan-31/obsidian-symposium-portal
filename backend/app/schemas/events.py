@@ -12,10 +12,10 @@ class CategoryResponse(CategoryInput):
     id: str; normalized_name: str; is_active: bool; created_at: datetime; updated_at: datetime; version: int
 class EventInput(BaseModel):
     code: str; name: str; short_label: str; category_id: str; capability: EventCapability
-    min_team_size: int | None = Field(default=None, ge=2); max_team_size: int | None = Field(default=None, ge=2)
+    min_team_size: int | None = Field(default=None, ge=1); max_team_size: int | None = Field(default=None, ge=1)
     fee_paise: int = 20000; capacity: int | None = Field(default=None, ge=1); waitlist_enabled: bool = False
     registration_open: bool = False; is_active: bool = False; is_published: bool = False; status: EventStatus = EventStatus.DRAFT
-    description: str | None = None; eligibility: str | None = None; environment: str | None = None; duration: str | None = None; mechanics: str | None = None; rules: str | None = None; restrictions: str | None = None; judging: str | None = None
+    description: str | None = None; eligibility: str | None = None; environment: str | None = None; duration: str | None = None; submission_deadline: str | None = None; mechanics: str | None = None; rules: str | None = None; restrictions: str | None = None; judging: str | None = None
 class EventResponse(EventInput):
     id: str; created_at: datetime; updated_at: datetime; version: int
 class StatusInput(BaseModel): status: EventStatus

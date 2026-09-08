@@ -31,9 +31,13 @@ class ParticipantDocument(MutableDocument):
 
     user_id: StrictStr
     college: StrictStr | None = Field(default=None, max_length=160)
+    department: StrictStr | None = Field(default=None, max_length=160)
     course: StrictStr | None = Field(default=None, max_length=160)
+    student_id: StrictStr | None = Field(default=None, max_length=80)
     year_of_study: StrictInt | None = Field(default=None, ge=1, le=10)
+    semester: StrictInt | None = Field(default=None, ge=1, le=12)
     contact_phone: StrictStr | None = Field(default=None, max_length=40)
+    whatsapp_number: StrictStr | None = Field(default=None, max_length=40)
     profile_notes: StrictStr | None = Field(default=None, max_length=500)
     is_active: StrictBool = True
 

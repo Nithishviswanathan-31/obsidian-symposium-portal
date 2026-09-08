@@ -29,9 +29,13 @@ export type OnSpotParticipant = {
   email: string;
   full_name: string;
   contact_phone: string | null;
+  whatsapp_number: string | null;
   college: string | null;
+  department: string | null;
   course: string | null;
+  student_id: string | null;
   year_of_study: number | null;
+  semester: number | null;
   is_active: boolean;
 };
 
@@ -58,8 +62,8 @@ export type OnSpotRegistration = {
 
 export const searchOnSpotParticipants = (query: string) =>
   apiRequest<OnSpotParticipant[]>(`/api/v1/admin/on-spot/participants?query=${encodeURIComponent(query)}`);
-export const createOnSpotParticipant = (payload: { email: string; full_name: string; password: string; contact_phone: string; college: string; course: string; year_of_study: number | null }) =>
-  apiRequest<OnSpotParticipant>("/api/v1/admin/on-spot/participants", { method: "POST", body: JSON.stringify({ ...payload, contact_phone: payload.contact_phone || null, college: payload.college || null, course: payload.course || null }) });
+export const createOnSpotParticipant = (payload: { email: string; full_name: string; password: string; contact_phone: string; whatsapp_number: string; college: string; department: string; course: string; student_id: string; year_of_study: number | null; semester: number | null }) =>
+  apiRequest<OnSpotParticipant>("/api/v1/admin/on-spot/participants", { method: "POST", body: JSON.stringify({ ...payload, contact_phone: payload.contact_phone || null, whatsapp_number: payload.whatsapp_number || null, college: payload.college || null, department: payload.department || null, course: payload.course || null, student_id: payload.student_id || null }) });
 export const onSpotTeams = (participantId: string) =>
   apiRequest<OnSpotTeam[]>(`/api/v1/admin/on-spot/participants/${encodeURIComponent(participantId)}/teams`);
 export const createOnSpotRegistration = (payload: { participant_id: string; selected_events: { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string | null }[]; payment_method: "MANUAL" }) =>

@@ -12,6 +12,14 @@ class RegisterRequest(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=160)
     password: SecretStr = Field(min_length=8, max_length=128)
+    contact_phone: str = Field(min_length=3, max_length=40)
+    whatsapp_number: str | None = Field(default=None, max_length=40)
+    college: str = Field(min_length=1, max_length=160)
+    department: str = Field(min_length=1, max_length=160)
+    course: str = Field(min_length=1, max_length=160)
+    student_id: str = Field(min_length=1, max_length=80)
+    year_of_study: int = Field(ge=1, le=10)
+    semester: int = Field(ge=1, le=12)
 
     @field_validator("full_name")
     @classmethod
@@ -68,10 +76,27 @@ class MeResponse(BaseModel):
 class ParticipantResponse(BaseModel):
     user_id: str
     college: str | None = None
+    department: str | None = None
     course: str | None = None
+    student_id: str | None = None
     year_of_study: int | None = None
+    semester: int | None = None
     contact_phone: str | None = None
+    whatsapp_number: str | None = None
     profile_notes: str | None = None
     is_active: bool
     created_at: datetime
     updated_at: datetime
+
+
+class ParticipantProfileUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    contact_phone: str = Field(min_length=3, max_length=40)
+    whatsapp_number: str | None = Field(default=None, max_length=40)
+    college: str = Field(min_length=1, max_length=160)
+    department: str = Field(min_length=1, max_length=160)
+    course: str = Field(min_length=1, max_length=160)
+    student_id: str = Field(min_length=1, max_length=80)
+    year_of_study: int = Field(ge=1, le=10)
+    semester: int = Field(ge=1, le=12)

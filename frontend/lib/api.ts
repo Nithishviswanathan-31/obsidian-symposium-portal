@@ -34,6 +34,8 @@ export async function apiRequest<T>(path: string, init?: RequestInit): Promise<T
     if (!response.ok) {
       const detail = body && typeof body === "object" && "detail" in body && typeof body.detail === "string"
         ? body.detail
+        : body && typeof body === "object" && "detail" in body && Array.isArray(body.detail)
+          ? body.detail.map((item) => typeof item === "object" && item && "msg" in item && typeof item.msg === "string" ? item.msg : "Invalid request data").join("; ")
         : response.status === 401
           ? "Authentication required"
           : response.status === 403

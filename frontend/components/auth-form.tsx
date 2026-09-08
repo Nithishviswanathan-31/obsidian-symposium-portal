@@ -47,13 +47,30 @@ export function RegisterForm() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [contactPhone, setContactPhone] = useState("");
+  const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [college, setCollege] = useState("");
+  const [department, setDepartment] = useState("");
+  const [course, setCourse] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [yearOfStudy, setYearOfStudy] = useState("");
+  const [semester, setSemester] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitted(true);
+    if (password !== confirmPassword) {
+      setSubmitted(false);
+      return;
+    }
     try {
-      const signedUp = await signUp(email, fullName, password);
+      const signedUp = await signUp({
+        email, full_name: fullName, password, contact_phone: contactPhone,
+        whatsapp_number: whatsappNumber || null, college, department, course,
+        student_id: studentId, year_of_study: Number(yearOfStudy), semester: Number(semester),
+      });
       router.replace(homeForRole(signedUp.role));
     } catch {
       setSubmitted(false);
@@ -65,6 +82,18 @@ export function RegisterForm() {
       <label>Full name<input name="full_name" type="text" autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} required /></label>
       <label>Email<input name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></label>
       <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={(event) => setPassword(event.target.value)} required /></label>
+      <label>Confirm password<input name="confirm_password" type="password" autoComplete="new-password" minLength={12} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required /></label>
+      <p className="eyebrow">Personal details</p>
+      <label>Mobile / contact number<input name="contact_phone" type="tel" autoComplete="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} required /></label>
+      <label>WhatsApp number (optional)<input name="whatsapp_number" type="tel" autoComplete="tel" value={whatsappNumber} onChange={(event) => setWhatsappNumber(event.target.value)} /></label>
+      <p className="eyebrow">Academic details</p>
+      <label>College<input name="college" value={college} onChange={(event) => setCollege(event.target.value)} required /></label>
+      <label>Department<input name="department" value={department} onChange={(event) => setDepartment(event.target.value)} required /></label>
+      <label>Course / program<input name="course" value={course} onChange={(event) => setCourse(event.target.value)} required /></label>
+      <label>Student ID / register number<input name="student_id" value={studentId} onChange={(event) => setStudentId(event.target.value)} required /></label>
+      <label>Year of study<input name="year_of_study" type="number" min="1" max="10" value={yearOfStudy} onChange={(event) => setYearOfStudy(event.target.value)} required /></label>
+      <label>Semester<input name="semester" type="number" min="1" max="12" value={semester} onChange={(event) => setSemester(event.target.value)} required /></label>
+      {password && confirmPassword && password !== confirmPassword ? <p className="form-error" role="alert">Passwords must match.</p> : null}
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       <button type="submit" disabled={loading || submitted}>{submitted ? "Creating account…" : "Create account"}</button>
       <p className="form-note">Already registered? <Link href="/login">Sign in</Link></p>

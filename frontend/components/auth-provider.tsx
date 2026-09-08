@@ -9,7 +9,7 @@ type AuthContextValue = {
   loading: boolean;
   error: string | null;
   signIn: (email: string, password: string) => Promise<User>;
-  signUp: (email: string, fullName: string, password: string) => Promise<User>;
+  signUp: (payload: Parameters<typeof register>[0]) => Promise<User>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -68,11 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     },
-    signUp: async (email, fullName, password) => {
+    signUp: async (payload) => {
       const currentOperation = ++operation.current;
       setLoading(true);
       try {
-        const result = await register(email, fullName, password);
+        const result = await register(payload);
         if (currentOperation !== operation.current) return result.user;
         setUser(result.user);
         setError(null);

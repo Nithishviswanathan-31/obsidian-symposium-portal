@@ -12,6 +12,7 @@ from app.schemas.auth import (
     LoginRequest,
     LogoutResponse,
     MeResponse,
+    ParticipantProfileUpdateRequest,
     ParticipantResponse,
     PasswordResetConfirmRequest,
     PasswordResetRequest,
@@ -127,7 +128,14 @@ def require_owner(user: AuthenticatedUser, owner_user_id: str) -> None:
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, response: Response, request: Request, service: Annotated[AuthService, Depends(get_auth_service)]) -> AuthResponse:
     try:
-        user, token = service.register(email=str(payload.email), full_name=payload.full_name, password=payload.password.get_secret_value())
+        user, token = service.register(
+            email=str(payload.email), full_name=payload.full_name,
+            password=payload.password.get_secret_value(),
+            contact_phone=payload.contact_phone, whatsapp_number=payload.whatsapp_number,
+            college=payload.college, department=payload.department, course=payload.course,
+            student_id=payload.student_id, year_of_study=payload.year_of_study,
+            semester=payload.semester,
+        )
     except (AuthError, ValueError) as error:
         if isinstance(error, AuthError):
             raise _error(error) from None
@@ -167,6 +175,18 @@ def me(user: Annotated[AuthenticatedUser, Depends(require_authenticated_user)], 
 def participant_profile(user: Annotated[AuthenticatedUser, Depends(require_participant)], service: Annotated[AuthService, Depends(get_auth_service)]) -> ParticipantResponse:
     participant = service.get_participant(user.user.id)
     if participant is None or participant.user_id != user.user.id:
+        raise HTTPException(status_code=404, detail="Resource not found")
+    return ParticipantResponse.model_validate(participant.model_dump(exclude={"id", "schema_version", "version"}))
+
+
+@router.patch("/participant", response_model=ParticipantResponse)
+def update_participant_profile(
+    payload: ParticipantProfileUpdateRequest,
+    user: Annotated[AuthenticatedUser, Depends(require_participant)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+) -> ParticipantResponse:
+    participant = service.update_participant(user.user.id, payload.model_dump())
+    if participant is None:
         raise HTTPException(status_code=404, detail="Resource not found")
     return ParticipantResponse.model_validate(participant.model_dump(exclude={"id", "schema_version", "version"}))
 

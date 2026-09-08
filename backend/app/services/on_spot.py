@@ -125,18 +125,25 @@ class OnSpotService:
     def create_participant(self, payload: OnSpotParticipantCreateInput, actor_user_id: str) -> OnSpotParticipantResponse:
         try:
             public_user, _ = self.auth.register(
-                email=str(payload.email),
-                full_name=payload.full_name,
-                password=payload.password.get_secret_value(),
+            email=str(payload.email),
+            full_name=payload.full_name,
+            password=payload.password.get_secret_value(),
+            contact_phone=payload.contact_phone, whatsapp_number=payload.whatsapp_number,
+            college=payload.college, department=payload.department, course=payload.course,
+            student_id=payload.student_id, year_of_study=payload.year_of_study, semester=payload.semester,
             )
         except DuplicateEmailError as error:
             raise OnSpotConflict("An account with this email already exists") from error
         user_id = str(public_user["id"])
         updates = {
             "contact_phone": payload.contact_phone,
+            "whatsapp_number": payload.whatsapp_number,
             "college": payload.college,
+            "department": payload.department,
             "course": payload.course,
+            "student_id": payload.student_id,
             "year_of_study": payload.year_of_study,
+            "semester": payload.semester,
             "updated_at": self._now(),
         }
         self.client.collection(Collection.PARTICIPANTS.value).document(user_id).update(updates)

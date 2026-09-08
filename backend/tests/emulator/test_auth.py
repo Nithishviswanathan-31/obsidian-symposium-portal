@@ -40,10 +40,18 @@ def unique_email():
     return f"user-{uuid4().hex[:12]}@example.com"
 
 
+def registration_payload(email, full_name, password):
+    return {
+        "email": email, "full_name": full_name, "password": password,
+        "contact_phone": "9000000000", "college": "QA College", "department": "Computer Science",
+        "course": "B.Tech", "student_id": f"STU-{uuid4().hex[:8]}", "year_of_study": 2, "semester": 3,
+    }
+
+
 def test_registration_creates_user_and_participant_atomically(auth_context):
     settings, client, _, http = auth_context
     email = unique_email()
-    response = http.post("/api/v1/auth/register", json={"email": email, "full_name": "Ada Lovelace", "password": "strong-pass-123"})
+    response = http.post("/api/v1/auth/register", json=registration_payload(email, "Ada Lovelace", "strong-pass-123"))
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["user"]["role"] == "PARTICIPANT"
@@ -57,10 +65,27 @@ def test_registration_creates_user_and_participant_atomically(auth_context):
     assert http.get("/api/v1/auth/me").status_code == 200
 
 
+def test_registration_requires_and_updates_participant_profile(auth_context):
+    _, client, _, http = auth_context
+    email = unique_email()
+    assert http.post("/api/v1/auth/register", json={"email": email, "full_name": "Incomplete", "password": "strong-pass-123"}).status_code == 422
+    response = http.post("/api/v1/auth/register", json=registration_payload(email, "Profile User", "strong-pass-123"))
+    assert response.status_code == 201, response.text
+    user_id = response.json()["user"]["id"]
+    stored = client.collection(Collection.PARTICIPANTS.value).document(user_id).get().to_dict()
+    assert stored["student_id"].startswith("STU-") and stored["semester"] == 3
+    updated = http.patch("/api/v1/auth/participant", json={
+        "contact_phone": "9111111111", "whatsapp_number": "9222222222", "college": "Updated College",
+        "department": "IT", "course": "BCA", "student_id": "REG-2", "year_of_study": 3, "semester": 5,
+    })
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["college"] == "Updated College" and updated.json()["semester"] == 5
+
+
 def test_duplicate_and_concurrent_email_registration(auth_context):
     _, client, _, http = auth_context
     email = unique_email()
-    payload = {"email": email, "full_name": "Concurrent User", "password": "strong-pass-123"}
+    payload = registration_payload(email, "Concurrent User", "strong-pass-123")
     assert http.post("/api/v1/auth/register", json=payload).status_code == 201
     assert http.post("/api/v1/auth/register", json=payload).status_code == 409
 
@@ -70,7 +95,7 @@ def test_duplicate_and_concurrent_email_registration(auth_context):
             return local.post("/api/v1/auth/register", json={**payload, "email": concurrent_email}).status_code
     with ThreadPoolExecutor(max_workers=6) as pool:
         statuses = list(pool.map(attempt, range(6)))
-    assert statuses.count(201) == 1
+    assert statuses.count(201) == 1, statuses
     assert statuses.count(409) == 5
     claim = client.collection(SupportingCollection.UNIQUE_CLAIMS.value).document(claim_id("user-email", concurrent_email)).get()
     assert claim.exists
@@ -79,7 +104,7 @@ def test_duplicate_and_concurrent_email_registration(auth_context):
 def test_login_wrong_password_inactive_and_me(auth_context):
     _, client, _, http = auth_context
     email = unique_email()
-    assert http.post("/api/v1/auth/register", json={"email": email, "full_name": "Login User", "password": "strong-pass-123"}).status_code == 201
+    assert http.post("/api/v1/auth/register", json=registration_payload(email, "Login User", "strong-pass-123")).status_code == 201
     http.cookies.clear()
     assert http.post("/api/v1/auth/login", json={"email": email, "password": "wrong-pass"}).status_code == 401
     claim = client.collection(SupportingCollection.UNIQUE_CLAIMS.value).document(claim_id("user-email", email)).get().to_dict()
@@ -103,7 +128,7 @@ def test_login_wrong_password_inactive_and_me(auth_context):
 def test_logout_revokes_session_and_me_requires_auth(auth_context):
     _, _, _, http = auth_context
     email = unique_email()
-    http.post("/api/v1/auth/register", json={"email": email, "full_name": "Logout User", "password": "strong-pass-123"})
+    http.post("/api/v1/auth/register", json=registration_payload(email, "Logout User", "strong-pass-123"))
     logout = http.post("/api/v1/auth/logout")
     assert logout.status_code == 200
     logout_cookie = logout.headers["set-cookie"].lower()
@@ -118,7 +143,7 @@ def test_logout_revokes_session_and_me_requires_auth(auth_context):
 def test_jwt_validation_rejects_malformed_issuer_audience_and_algorithm(auth_context):
     settings, _, _, http = auth_context
     email = unique_email()
-    http.post("/api/v1/auth/register", json={"email": email, "full_name": "JWT User", "password": "strong-pass-123"})
+    http.post("/api/v1/auth/register", json=registration_payload(email, "JWT User", "strong-pass-123"))
     token = http.cookies.get("obsidian_access")
     assert token
     for claims in ({"iss": "wrong"}, {"aud": "wrong"}):
@@ -135,7 +160,7 @@ def test_jwt_validation_rejects_malformed_issuer_audience_and_algorithm(auth_con
 def test_password_reset_is_generic_single_use_and_revokes_old_session(auth_context):
     settings, client, app, http = auth_context
     email = unique_email()
-    http.post("/api/v1/auth/register", json={"email": email, "full_name": "Reset User", "password": "strong-pass-123"})
+    http.post("/api/v1/auth/register", json=registration_payload(email, "Reset User", "strong-pass-123"))
     old_token = http.cookies.get("obsidian_access")
     assert http.post("/api/v1/auth/password-reset/request", json={"email": "missing@example.com"}).status_code == 200
     assert http.post("/api/v1/auth/password-reset/request", json={"email": email}).json()["message"].startswith("If the account exists")
@@ -152,7 +177,7 @@ def test_password_reset_is_generic_single_use_and_revokes_old_session(auth_conte
 def test_reset_expired_token_rejected(auth_context):
     settings, client, app, http = auth_context
     email = unique_email()
-    http.post("/api/v1/auth/register", json={"email": email, "full_name": "Expired Reset", "password": "strong-pass-123"})
+    http.post("/api/v1/auth/register", json=registration_payload(email, "Expired Reset", "strong-pass-123"))
     service: AuthService = app.state.auth_service
     service.request_password_reset(email=email)
     raw = service.test_reset_token(email)
@@ -171,7 +196,7 @@ def test_role_dependencies_and_ownership_contract(auth_context):
     )
     settings, client, app, http = auth_context
     email = unique_email()
-    http.post("/api/v1/auth/register", json={"email": email, "full_name": "Role User", "password": "strong-pass-123"})
+    http.post("/api/v1/auth/register", json=registration_payload(email, "Role User", "strong-pass-123"))
     auth = app.state.auth_service.authenticate(http.cookies.get("obsidian_access"))
     assert require_participant(auth).user.role == UserRole.PARTICIPANT
     with pytest.raises(Exception): require_judge(auth)
@@ -181,7 +206,7 @@ def test_role_dependencies_and_ownership_contract(auth_context):
 
     for role, checker in ((UserRole.JUDGE, require_judge), (UserRole.ADMIN, require_admin)):
         role_email = unique_email()
-        created = http.post("/api/v1/auth/register", json={"email": role_email, "full_name": role.value.title(), "password": "strong-pass-123"}).json()
+        created = http.post("/api/v1/auth/register", json=registration_payload(role_email, role.value.title(), "strong-pass-123")).json()
         role_ref = client.collection(Collection.USERS.value).document(created["user"]["id"])
         role_ref.update({"role": role.value})
         role_user, role_token = app.state.auth_service.login(email=role_email, password="strong-pass-123")
@@ -194,7 +219,7 @@ def test_role_dependencies_and_ownership_contract(auth_context):
 def test_admin_provisions_judge_profile_login_and_assignment_scope(auth_context):
     _, client, _, http = auth_context
     admin_email = unique_email()
-    admin = http.post("/api/v1/auth/register", json={"email": admin_email, "full_name": "Admin Operator", "password": "strong-pass-123"}).json()
+    admin = http.post("/api/v1/auth/register", json=registration_payload(admin_email, "Admin Operator", "strong-pass-123")).json()
     client.collection(Collection.USERS.value).document(admin["user"]["id"]).update({"role": UserRole.ADMIN.value})
     http.cookies.clear()
     assert http.post("/api/v1/auth/login", json={"email": admin_email, "password": "strong-pass-123"}).status_code == 200
@@ -246,7 +271,7 @@ def test_admin_provisions_judge_profile_login_and_assignment_scope(auth_context)
 def test_non_admin_cannot_provision_judge_and_invalid_input_is_rejected(auth_context):
     _, _, _, http = auth_context
     participant_email = unique_email()
-    assert http.post("/api/v1/auth/register", json={"email": participant_email, "full_name": "Participant", "password": "strong-pass-123"}).status_code == 201
+    assert http.post("/api/v1/auth/register", json=registration_payload(participant_email, "Participant", "strong-pass-123")).status_code == 201
     denied = http.post(
         "/api/v1/admin/judging/judges",
         json={"email": unique_email(), "full_name": "Blocked Judge", "password": "judge-pass-123"},

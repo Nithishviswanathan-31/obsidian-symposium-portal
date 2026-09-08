@@ -36,8 +36,8 @@ class EventDocument(MutableDocument):
     short_label: str = Field(min_length=1, max_length=100)
     category_id: str
     capability: EventCapability
-    min_team_size: Annotated[StrictInt, Field(ge=2)] | None = None
-    max_team_size: Annotated[StrictInt, Field(ge=2)] | None = None
+    min_team_size: Annotated[StrictInt, Field(ge=1)] | None = None
+    max_team_size: Annotated[StrictInt, Field(ge=1)] | None = None
     fee_paise: Annotated[StrictInt, Field(ge=0)] = 20000
     capacity: Annotated[StrictInt, Field(ge=1)] | None = None
     waitlist_enabled: StrictBool = False
@@ -49,6 +49,7 @@ class EventDocument(MutableDocument):
     eligibility: str | None = Field(default=None, max_length=5000)
     environment: str | None = Field(default=None, max_length=5000)
     duration: str | None = Field(default=None, max_length=5000)
+    submission_deadline: str | None = Field(default=None, max_length=5000)
     mechanics: str | None = Field(default=None, max_length=5000)
     rules: str | None = Field(default=None, max_length=5000)
     restrictions: str | None = Field(default=None, max_length=5000)
@@ -61,14 +62,16 @@ class EventDocument(MutableDocument):
     @model_validator(mode="after")
     def validate_event(self) -> "EventDocument":
         if self.fee_paise != 20000: raise ValueError("Event fee must be 20000 paise")
-        if self.code == "BYTE-KNIGHT":
-            if self.capability != EventCapability.INDIVIDUAL or self.min_team_size is not None or self.max_team_size is not None:
-                raise ValueError("BYTE-KNIGHT is always an individual event")
+        if self.capability == EventCapability.INDIVIDUAL:
+            if (self.min_team_size is None) != (self.max_team_size is None):
+                raise ValueError("Individual events require matching team bounds")
+            if self.min_team_size is not None and (self.min_team_size != 1 or self.max_team_size != 1):
+                raise ValueError("Individual events require team bounds of 1")
         elif self.capability == EventCapability.TEAM:
             if self.min_team_size is None or self.max_team_size is None or self.max_team_size < self.min_team_size:
                 raise ValueError("Team events require valid team size bounds")
-        elif self.min_team_size is not None or self.max_team_size is not None:
-            raise ValueError("Individual events cannot require team bounds")
+        if self.code == "BYTE-KNIGHT" and self.capability != EventCapability.INDIVIDUAL:
+            raise ValueError("BYTE-KNIGHT is always an individual event")
         return self
 
 class VenueDocument(MutableDocument):
