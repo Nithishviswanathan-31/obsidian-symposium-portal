@@ -11,14 +11,16 @@ from app.services.payments import (
     PaymentNotFound,
     PaymentService,
     ProviderNotConfigured,
+    UnconfiguredPaymentProvider,
 )
 
 router=APIRouter(tags=["payments"])
 def service(request:Request):
     item=getattr(request.app.state,"payment_service",None)
     if item is None:
-        try:item=PaymentService(get_firestore_client(request.app.state.database._settings),request.app.state.database._settings)
-        except ProviderNotConfigured: raise HTTPException(503,"Payment provider is unavailable") from None
+        client = get_firestore_client(request.app.state.database._settings)
+        try:item=PaymentService(client,request.app.state.database._settings)
+        except ProviderNotConfigured:item=PaymentService(client,request.app.state.database._settings,provider=UnconfiguredPaymentProvider())
         request.app.state.payment_service=item
     return item
 def err(e):
@@ -41,6 +43,6 @@ async def webhook(request:Request,svc:Annotated[PaymentService,Depends(service)]
 @router.get("/api/v1/admin/payments",response_model=list[PaymentSummaryResponse])
 def admin_payments(_:Annotated[object,Depends(require_admin)],svc:Annotated[PaymentService,Depends(service)]):return list(svc.obligations.bounded_list(limit=100).items)
 @router.post("/api/v1/admin/registrations/{registration_id}/payment",response_model=PaymentSummaryResponse)
-def on_spot(registration_id:str,payload:OnSpotPaymentInput,_:Annotated[object,Depends(require_admin)],svc:Annotated[PaymentService,Depends(service)]):
-    try:return svc.on_spot(registration_id,payload.amount_paise)
+def on_spot(registration_id:str,payload:OnSpotPaymentInput,user:Annotated[object,Depends(require_admin)],svc:Annotated[PaymentService,Depends(service)]):
+    try:return svc.on_spot(registration_id,payload.amount_paise,actor_user_id=user.user.id)
     except (PaymentError,PaymentNotFound) as e:raise err(e) from None

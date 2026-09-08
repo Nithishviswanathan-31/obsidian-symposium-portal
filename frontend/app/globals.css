@@ -162,6 +162,15 @@ p { line-height: 1.65; }
 .form-error { color: #e3a092; line-height: 1.5; }
 .form-note { color: var(--paper-muted); font-size: .8rem; }
 .form-note a { color: var(--gold-bright); }
+.selection-list { display: grid; gap: .35rem; list-style: none; margin: 1.2rem 0 0; padding: 0; }
+.selection-list li { border-bottom: 1px solid var(--line); }
+.selection-item { background: transparent; border: 0; color: var(--paper); cursor: pointer; display: grid; gap: .25rem; padding: .9rem 0; text-align: left; width: 100%; }
+.selection-item span { color: var(--paper-muted); font-size: .78rem; }
+.selection-item.selected, .selection-item:hover { color: var(--gold-bright); }
+.detail-list { display: grid; gap: 1rem; margin: 1.5rem 0 0; }
+.detail-list div { border-bottom: 1px solid var(--line); display: flex; gap: 1rem; justify-content: space-between; padding-bottom: .75rem; }
+.detail-list dt { color: var(--paper-muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
+.detail-list dd { margin: 0; text-align: right; }
 
 .workspace-layout { display: grid; grid-template-columns: 17rem minmax(0, 1fr); margin: 0 auto; max-width: 94rem; min-height: calc(100vh - 6rem); padding: 0 clamp(1.25rem, 4vw, 4rem) 3rem; }
 .workspace-sidebar { border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 2rem 2rem 2rem 0; }

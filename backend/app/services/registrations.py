@@ -56,7 +56,7 @@ class RegistrationService:
         ref=self._ref(Collection.TEAM_MEMBERS,f"{team_id}:{participant_id}")
         if not ref.get().exists: raise RegistrationNotFound()
         ref.delete()
-    def create_registration(self,user_id,selected):
+    def create_registration(self,user_id,selected,source="ONLINE"):
         if len({s.event_code.strip().upper() for s in selected})!=len(selected): raise RegistrationConflict("Duplicate event selection")
         resolved=[]; roster=[]
         for s in selected:
@@ -72,7 +72,8 @@ class RegistrationService:
                 if event.min_team_size is None or len(ids)<event.min_team_size or (event.max_team_size and len(ids)>event.max_team_size): raise RegistrationValidation("Team size is outside event bounds")
                 snapshot=ids; team_id=team.id
             resolved.append((event,s.participation_type,team_id,snapshot)); roster.extend(snapshot)
-        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=CHARGE_PAISE*len(resolved),created_at=t,updated_at=t)
+        if source not in {"ONLINE", "ON_SPOT"}: raise RegistrationValidation("Unsupported registration source")
+        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=CHARGE_PAISE*len(resolved),created_at=t,updated_at=t)
         refs=[self._claim(f"{user_id}:{e.id}") for e,_,_,_ in resolved]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
         def work(tx):
             for ref in refs:

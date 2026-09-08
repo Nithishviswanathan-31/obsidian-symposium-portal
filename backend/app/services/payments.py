@@ -41,6 +41,24 @@ class PaymentProvider(Protocol):
     def parse_webhook(self, raw: bytes) -> ProviderWebhook: ...
 
 
+class UnconfiguredPaymentProvider:
+    """Provider placeholder that keeps manual settlement available without faking online payments."""
+
+    name = "unconfigured"
+
+    def create_order(self, *, order_id: str, amount_paise: int, currency: str) -> ProviderOrder:
+        raise ProviderNotConfigured("Payment provider is not configured")
+
+    def verify_payment(self, *, order_id: str, payment_id: str, signature: str) -> VerifiedPayment:
+        raise ProviderNotConfigured("Payment provider is not configured")
+
+    def verify_webhook_signature(self, raw: bytes, signature: str) -> bool:
+        raise ProviderNotConfigured("Payment provider is not configured")
+
+    def parse_webhook(self, raw: bytes) -> ProviderWebhook:
+        raise ProviderNotConfigured("Payment provider is not configured")
+
+
 class RazorpayProvider:
     """Server-side Razorpay adapter; it never exposes credentials to callers."""
     name = "razorpay"
@@ -199,7 +217,7 @@ class PaymentService:
         try: claim.create({"event_id":event_id,"created_at":_now()})
         except AlreadyExists: return False
         return True
-    def on_spot(self,registration_id:str,amount_paise:int):
+    def on_spot(self,registration_id:str,amount_paise:int,actor_user_id:str|None=None):
         reg=self._ref(Collection.REGISTRATIONS,registration_id).get()
         if not reg.exists: raise PaymentNotFound()
         obligation=self.obligations.get_by_id(reg.to_dict()["payment_obligation_id"])
@@ -211,4 +229,14 @@ class PaymentService:
         else:
             t=_now(); order=PaymentOrderDocument(id=f"onspot:{obligation.id}",obligation_id=obligation.id,participant_user_id=obligation.participant_user_id,provider="ON_SPOT",provider_order_id=f"onspot_{obligation.id}",amount_paise=amount_paise,status=PaymentOrderStatus.PAYMENT_PENDING,created_at=t,updated_at=t); order_ref.create(order.to_firestore())
         self._settle(order,amount_paise,obligation.currency,f"onspot_payment_{obligation.id}")
-        return self.obligations.get_by_id(obligation.id)
+        settled = self.obligations.get_by_id(obligation.id)
+        if settled is not None and actor_user_id is not None:
+            self.client.collection(Collection.AUDIT_LOGS.value).document(f"payment:{order.id}").set({
+                "actor_user_id": actor_user_id,
+                "action": "ON_SPOT_PAYMENT_SETTLE",
+                "entity_type": "payment_obligation",
+                "entity_id": obligation.id,
+                "metadata": {"registration_id": registration_id, "amount_paise": amount_paise, "provider": "ON_SPOT"},
+                "created_at": _now(),
+            })
+        return settled

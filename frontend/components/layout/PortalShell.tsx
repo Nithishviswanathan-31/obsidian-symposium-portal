@@ -29,6 +29,7 @@ const workspaceLinks: Record<WorkspaceKind, { label: string; href: string }[]> =
   admin: [
     { label: "Overview", href: "/admin" },
     { label: "Registrations", href: "/admin/registrations" },
+    { label: "On-Spot Registration", href: "/admin/on-spot" },
     { label: "Participants", href: "/admin/participants" },
     { label: "Teams", href: "/admin/teams" },
     { label: "Payments", href: "/admin/payments" },
