@@ -2,7 +2,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from app.models.registration import ParticipationType, PaymentStatus, RegistrationStatus
+from app.models.registration import (
+    ParticipationType,
+    PaymentStatus,
+    RegistrationStatus,
+    TeamInvitationStatus,
+)
 
 
 class SelectedEventInput(BaseModel):
@@ -13,10 +18,16 @@ class RegistrationCreateInput(BaseModel):
     selected_events: list[SelectedEventInput] = Field(min_length=1,max_length=25)
 class TeamCreateInput(BaseModel): name: str = Field(min_length=1,max_length=120)
 class TeamMemberInput(BaseModel): participant_id: str
-class TeamMemberResponse(BaseModel): participant_id: str; active: bool
+class TeamMemberResponse(BaseModel): participant_id: str; active: bool; display_name: str | None = None; email: str | None = None
 class TeamResponse(BaseModel):
-    id: str; name: str; owner_user_id: str; active: bool; members: list[TeamMemberResponse]
+    id: str; name: str; owner_user_id: str; owner_name: str | None = None; is_owner: bool = False; active: bool; members: list[TeamMemberResponse]
     created_at: datetime; updated_at: datetime; version: int
+class TeamParticipantResponse(BaseModel):
+    participant_id: str; full_name: str; email: str; college: str | None = None; student_id: str | None = None
+class TeamInvitationCreateInput(BaseModel): invitee_user_id: str = Field(min_length=1)
+class TeamInvitationResponse(BaseModel):
+    id: str; team_id: str; team_name: str; inviter_user_id: str; inviter_name: str
+    invitee_user_id: str; status: TeamInvitationStatus; created_at: datetime; updated_at: datetime; version: int
 class PaymentSummary(BaseModel): id: str; amount_paise: int; status: PaymentStatus
 class ParticipationResponse(BaseModel):
     id: str; event_id: str; participation_type: ParticipationType; team_id: str|None; roster_snapshot: list[str]; status: str

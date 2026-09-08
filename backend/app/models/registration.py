@@ -21,6 +21,14 @@ class TeamMemberDocument(MutableDocument):
     added_by_user_id: str
     active: StrictBool = True
 
+class TeamInvitationStatus(StrEnum): PENDING="PENDING"; ACCEPTED="ACCEPTED"; REJECTED="REJECTED"
+
+class TeamInvitationDocument(MutableDocument):
+    team_id: str
+    inviter_user_id: str
+    invitee_user_id: str
+    status: TeamInvitationStatus = TeamInvitationStatus.PENDING
+
 class RegistrationDocument(MutableDocument):
     registration_number: str
     participant_user_id: str

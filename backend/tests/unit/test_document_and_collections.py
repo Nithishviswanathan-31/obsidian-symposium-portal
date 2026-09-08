@@ -13,7 +13,7 @@ pytestmark = pytest.mark.unit
 
 def test_collection_integrity_and_schema_coverage():
     names = [item.value for item in Collection] + [item.value for item in SupportingCollection]
-    assert len(Collection) == 25
+    assert len(Collection) == 26
     assert len(names) == len(set(names))
     schema = (Path(__file__).resolve().parents[3] / "docs/firestore-schema.md").read_text(encoding="utf-8")
     assert all(f"| `{name}` |" in schema for name in names)

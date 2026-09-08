@@ -83,6 +83,7 @@ Fields below are the initial document contracts in addition to common metadata.
 | `event_categories` | immutable category code | `name`, `short_label`, `sort_order`, `active` |
 | `teams` | U | `owner_participant_id`, `event_id`, `name`, `member_count`, `roster_version`, `status` (FORMING/LOCKED); event-specific, owner manages before lock |
 | `team_members` | H(team ID, participant ID) | `team_id`, `participant_id`, `role` (OWNER/MEMBER), `joined_at`, `consent_at`; only validated, consenting participants count |
+| `team_invitations` | U | `team_id`, `inviter_user_id`, `invitee_user_id`, `status` (PENDING/ACCEPTED/REJECTED); invitee accepts or rejects, and pending invitations do not count as membership |
 | `registrations` | U; request replay resolved by uniqueness claim | `participant_id` (payer/owner), `status` (DRAFT/CONFIRMED), bounded `participation_ids`, `payment_obligation_id?`, `confirmed_at?`; one checkout may contain several event entries |
 | `event_participations` | H(event ID, subject type, subject ID) | `event_id`, `registration_id`, `owner_participant_id`, `subject_type` (INDIVIDUAL/TEAM), `participant_id?`, `team_id?`, bounded `member_participant_ids`, `roster_version?`, `entry_label_snapshot`, `state` (WAITLISTED/RESERVED/CONFIRMED/RELEASED), `waitlist_sequence?`, `hold_expires_at?`, `fee_paise=20000`, `currency=INR`; exactly one subject reference |
 | `payment_obligations` | H(registration ID, revision) | `registration_id`, `participant_id`, bounded `participation_ids`, `amount_paise`, `currency=INR`, `state` (OPEN/SETTLED/EXPIRED/REVIEW_REQUIRED), `settled_order_id?`, `settled_at?`; immutable amount snapshot from server |
@@ -114,6 +115,7 @@ Firestore does not provide relational unique constraints or application sessions
 | `auth_sessions` | U | `user_id`, `refresh_token_hash`, `token_version`, `expires_at`, `revoked_at?`; authoritative revocation/rotation state |
 | `password_reset_tokens` | hash of cryptographically random token | `user_id`, `expires_at`, `used_at?`; atomically consumed once, raw token never stored |
 | `payment_webhook_events` | H(provider, provider event ID) | `provider`, `provider_event_id`, `payload_digest`, `order_id?`, `state` (RECEIVED/PROCESSED/REVIEW_REQUIRED), `processed_at?`; sanitized replay/reconciliation journal |
+| `team_membership_claims` | participant user ID | Active-team uniqueness claim; server-only and maintained with active team membership |
 
 Expiry is checked by application code. Future TTL cleanup is optional housekeeping,
 never the mechanism that revokes a token or frees a capacity claim. Do not delete

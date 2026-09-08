@@ -12,6 +12,7 @@ from app.api.health import router as health_router
 from app.api.judging import router as judging_router
 from app.api.payments import router as payments_router
 from app.api.registrations import router as registrations_router
+from app.api.registrations import team_router
 from app.api.results import router as results_router
 from app.core.config import Settings
 from app.db.session import FirestoreDatabase
@@ -40,6 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(public_events_router)
     application.include_router(admin_events_router)
     application.include_router(registrations_router)
+    application.include_router(team_router)
     application.include_router(payments_router)
     application.include_router(judging_router)
     application.include_router(results_router)

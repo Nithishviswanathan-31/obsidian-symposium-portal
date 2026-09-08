@@ -5,6 +5,7 @@ from uuid import uuid4
 from google.cloud.firestore_v1 import Client
 
 from app.db.collections import Collection, SupportingCollection
+from app.models.auth import ParticipantDocument, UserDocument
 from app.models.events import EventCapability, EventDocument, EventStatus
 from app.models.registration import *
 from app.repositories.firestore import FirestoreRepository
@@ -23,39 +24,129 @@ class RegistrationService:
         self.events=FirestoreRepository(client,Collection.EVENTS,EventDocument)
         self.teams=FirestoreRepository(client,Collection.TEAMS,TeamDocument)
         self.members=FirestoreRepository(client,Collection.TEAM_MEMBERS,TeamMemberDocument)
+        self.invitations=FirestoreRepository(client,Collection.TEAM_INVITATIONS,TeamInvitationDocument)
+        self.participants=FirestoreRepository(client,Collection.PARTICIPANTS,ParticipantDocument)
+        self.users=FirestoreRepository(client,Collection.USERS,UserDocument)
         self.registrations=FirestoreRepository(client,Collection.REGISTRATIONS,RegistrationDocument)
         self.parts=FirestoreRepository(client,Collection.EVENT_PARTICIPATIONS,EventParticipationDocument)
         self.payments=FirestoreRepository(client,Collection.PAYMENT_OBLIGATIONS,PaymentObligationDocument)
     def _ref(self,c,id): return self.client.collection(c.value).document(id)
     def _claim(self, key): return self.client.collection(SupportingCollection.REGISTRATION_CLAIMS.value).document(claim_id("registration",key))
+    def _membership_claim(self, participant_id): return self.client.collection(SupportingCollection.TEAM_MEMBERSHIP_CLAIMS.value).document(claim_id("team-membership", participant_id))
+    def _user_summary(self, user_id):
+        user = self.users.get_by_id(user_id)
+        return {"full_name": user.full_name, "email": user.email} if user else {"full_name": "Unknown participant", "email": ""}
+    def _active_membership(self, participant_id):
+        return tuple(member for member in self.members.bounded_filtered_list(filters=(("participant_user_id", participant_id),), limit=100).items if member.active)
     def create_team(self,user_id,name):
+        if self._active_membership(user_id): raise RegistrationConflict("Participant already belongs to an active team")
         t=TeamDocument(id=uuid4().hex,name=name.strip(),owner_user_id=user_id,created_at=now(),updated_at=now())
         m=TeamMemberDocument(id=f"{t.id}:{user_id}",team_id=t.id,participant_user_id=user_id,added_by_user_id=user_id,created_at=t.created_at,updated_at=t.updated_at)
-        def work(tx): tx.create(self._ref(Collection.TEAMS,t.id),t.to_firestore()); tx.create(self._ref(Collection.TEAM_MEMBERS,m.id),m.to_firestore())
+        claim=self._membership_claim(user_id)
+        def work(tx):
+            claim_snapshot=next(tx.get(claim), None)
+            if claim_snapshot is not None and claim_snapshot.exists: raise RegistrationConflict("Participant already belongs to an active team")
+            tx.create(claim,{"participant_user_id":user_id,"team_id":t.id,"created_at":t.created_at})
+            tx.create(self._ref(Collection.TEAMS,t.id),t.to_firestore()); tx.create(self._ref(Collection.TEAM_MEMBERS,m.id),m.to_firestore())
         run_transaction(self.client,work); return t
     def list_teams(self,user_id):
-        page=self.teams.bounded_list(limit=100)
-        return tuple(t for t in page.items if t.owner_user_id==user_id)
+        page=self.members.bounded_filtered_list(filters=(("participant_user_id", user_id), ("active", True)), limit=100)
+        ids={member.team_id for member in page.items}
+        return tuple(team for team in self.teams.bounded_list(limit=100).items if team.id in ids and team.active)
     def team(self,user_id,team_id):
         t=self.teams.get_by_id(team_id)
-        if t is None or t.owner_user_id!=user_id: raise RegistrationNotFound()
+        if t is None or not t.active or not self._member_is_active(team_id,user_id): raise RegistrationNotFound()
         return t
+    def team_owner(self,user_id,team_id):
+        t=self.teams.get_by_id(team_id)
+        if t is None or not t.active or t.owner_user_id!=user_id: raise RegistrationNotFound()
+        return t
+    def _member_is_active(self,team_id,user_id):
+        member=self.members.get_by_id(f"{team_id}:{user_id}")
+        return member is not None and member.active
     def team_members(self,team_id): return self.members.bounded_filtered_list(filters=(("team_id",team_id),),limit=100).items
     def add_member(self,user_id,team_id,participant_id):
-        self.team(user_id,team_id)
+        self.team_owner(user_id,team_id)
+        if participant_id == user_id: raise RegistrationValidation("Team owner is already a member")
         if self.client.collection(Collection.PARTICIPANTS.value).document(participant_id).get().exists is False: raise RegistrationValidation("Participant not found")
-        mid=f"{team_id}:{participant_id}"; ref=self._ref(Collection.TEAM_MEMBERS,mid); t=now()
+        if self._active_membership(participant_id): raise RegistrationConflict("Participant already belongs to an active team")
+        mid=f"{team_id}:{participant_id}"; ref=self._ref(Collection.TEAM_MEMBERS,mid); claim=self._membership_claim(participant_id); t=now()
         def work(tx):
             snapshot = next(tx.get(ref), None)
             if snapshot is not None and snapshot.exists: raise RegistrationConflict("Participant is already a team member")
+            claim_snapshot = next(tx.get(claim), None)
+            if claim_snapshot is not None and claim_snapshot.exists: raise RegistrationConflict("Participant already belongs to an active team")
+            tx.create(claim,{"participant_user_id":participant_id,"team_id":team_id,"created_at":t})
             tx.create(ref,TeamMemberDocument(id=mid,team_id=team_id,participant_user_id=participant_id,added_by_user_id=user_id,created_at=t,updated_at=t).to_firestore())
         run_transaction(self.client,work)
     def remove_member(self,user_id,team_id,participant_id):
-        self.team(user_id,team_id)
+        self.team_owner(user_id,team_id)
         if participant_id==user_id: raise RegistrationValidation("Team owner cannot be removed")
         ref=self._ref(Collection.TEAM_MEMBERS,f"{team_id}:{participant_id}")
         if not ref.get().exists: raise RegistrationNotFound()
         ref.delete()
+        self._membership_claim(participant_id).delete()
+
+    def search_participants(self, requester_id, query):
+        term=" ".join(query.strip().casefold().split())
+        if len(term)<2: return ()
+        matches=[]
+        for participant in self.participants.bounded_list(limit=100).items:
+            if not participant.is_active or participant.user_id == requester_id: continue
+            user=self.users.get_by_id(participant.user_id)
+            if user is None: continue
+            values=(user.full_name,user.email,participant.contact_phone or "",participant.college or "",participant.student_id or "")
+            if any(term in value.casefold() for value in values):
+                matches.append({"participant_id":user.id,"full_name":user.full_name,"email":user.email,"college":participant.college,"student_id":participant.student_id})
+            if len(matches)>=25: break
+        return tuple(matches)
+
+    def create_invitation(self, inviter_id, team_id, invitee_id):
+        self.team_owner(inviter_id,team_id)
+        if invitee_id == inviter_id: raise RegistrationValidation("Team owner is already a member")
+        if self.participants.get_by_id(invitee_id) is None: raise RegistrationValidation("Participant not found")
+        if self._member_is_active(team_id,invitee_id): raise RegistrationConflict("Participant is already a team member")
+        if self._active_membership(invitee_id): raise RegistrationConflict("Participant already belongs to an active team")
+        pending=tuple(invitation for invitation in self.invitations.bounded_filtered_list(filters=(("invitee_user_id",invitee_id),),limit=100).items if invitation.team_id == team_id and invitation.status == TeamInvitationStatus.PENDING)
+        if pending: raise RegistrationConflict("An invitation is already pending")
+        invitation=TeamInvitationDocument(id=uuid4().hex,team_id=team_id,inviter_user_id=inviter_id,invitee_user_id=invitee_id,created_at=now(),updated_at=now())
+        self.invitations.create_if_absent(invitation)
+        return invitation
+
+    def list_invitations(self,user_id):
+        return tuple(invitation for invitation in self.invitations.bounded_filtered_list(filters=(("invitee_user_id",user_id),),limit=100).items if invitation.status == TeamInvitationStatus.PENDING)
+
+    def invitation(self,user_id,invitation_id):
+        invitation=self.invitations.get_by_id(invitation_id)
+        if invitation is None or invitation.invitee_user_id!=user_id: raise RegistrationNotFound()
+        return invitation
+
+    def accept_invitation(self,user_id,invitation_id):
+        invitation=self.invitation(user_id,invitation_id)
+        team=self.teams.get_by_id(invitation.team_id)
+        if team is None or not team.active: raise RegistrationValidation("Team is not active")
+        if self._active_membership(user_id): raise RegistrationConflict("Participant already belongs to an active team")
+        member_ref=self._ref(Collection.TEAM_MEMBERS,f"{team.id}:{user_id}")
+        invitation_ref=self._ref(Collection.TEAM_INVITATIONS,invitation.id)
+        claim_ref=self._membership_claim(user_id); timestamp=now()
+        def work(tx):
+            invite_snapshot=next(tx.get(invitation_ref),None)
+            claim_snapshot=next(tx.get(claim_ref),None)
+            member_snapshot=next(tx.get(member_ref),None)
+            if invite_snapshot is None or not invite_snapshot.exists or invite_snapshot.to_dict().get("status") != TeamInvitationStatus.PENDING.value: raise RegistrationConflict("Invitation is no longer pending")
+            if claim_snapshot is not None and claim_snapshot.exists: raise RegistrationConflict("Participant already belongs to an active team")
+            if member_snapshot is not None and member_snapshot.exists: raise RegistrationConflict("Participant is already a team member")
+            tx.create(claim_ref,{"participant_user_id":user_id,"team_id":team.id,"created_at":timestamp})
+            tx.create(member_ref,TeamMemberDocument(id=member_ref.id,team_id=team.id,participant_user_id=user_id,added_by_user_id=invitation.inviter_user_id,created_at=timestamp,updated_at=timestamp).to_firestore())
+            tx.update(invitation_ref,{"status":TeamInvitationStatus.ACCEPTED.value,"updated_at":timestamp,"version":invitation.version+1})
+        run_transaction(self.client,work)
+        return self.invitations.get_by_id(invitation.id)
+
+    def reject_invitation(self,user_id,invitation_id):
+        invitation=self.invitation(user_id,invitation_id)
+        if invitation.status != TeamInvitationStatus.PENDING: raise RegistrationConflict("Invitation is no longer pending")
+        self._ref(Collection.TEAM_INVITATIONS,invitation.id).update({"status":TeamInvitationStatus.REJECTED.value,"updated_at":now(),"version":invitation.version+1})
+        return self.invitations.get_by_id(invitation.id)
     def create_registration(self,user_id,selected,source="ONLINE"):
         if len({s.event_code.strip().upper() for s in selected})!=len(selected): raise RegistrationConflict("Duplicate event selection")
         resolved=[]; roster=[]
