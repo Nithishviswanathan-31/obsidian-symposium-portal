@@ -22,7 +22,7 @@ def event_context():
     client=get_firestore_client(settings); app=create_app(settings); auth=AuthService(client,settings)
     user, _ = auth.register(email="admin@example.com",full_name="Admin",password="strong-pass-123")
     client.collection(Collection.USERS.value).document(user["id"]).update({"role":UserRole.ADMIN.value})
-    with TestClient(app) as http:
+    with TestClient(app, base_url="https://testserver") as http:
         http.post("/api/v1/auth/login",json={"email":"admin@example.com","password":"strong-pass-123"})
         yield client,http
 

@@ -71,12 +71,12 @@ def _cookie_is_secure(request: Request) -> bool:
 def _set_access_cookie(response: Response, token: str, service: AuthService, request: Request) -> None:
     response.set_cookie(
         COOKIE_NAME, token, max_age=service.settings.access_token_ttl_minutes * 60,
-        httponly=True, secure=_cookie_is_secure(request), samesite="lax", path="/",
+        httponly=True, secure=True, samesite="none", path="/",
     )
 
 
 def _clear_access_cookie(response: Response, service: AuthService, request: Request) -> None:
-    response.delete_cookie(COOKIE_NAME, httponly=True, secure=_cookie_is_secure(request), samesite="lax", path="/")
+    response.delete_cookie(COOKIE_NAME, httponly=True, secure=True, samesite="none", path="/")
 
 
 def _token_from_request(request: Request) -> str | None:

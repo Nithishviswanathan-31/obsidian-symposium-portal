@@ -32,7 +32,7 @@ def auth_context():
     )
     client = get_firestore_client(settings)
     app = create_app(settings)
-    with TestClient(app) as http:
+    with TestClient(app, base_url="https://testserver") as http:
         yield settings, client, app, http
 
 
@@ -66,7 +66,7 @@ def test_duplicate_and_concurrent_email_registration(auth_context):
 
     concurrent_email = unique_email()
     def attempt(_):
-        with TestClient(create_app(auth_context[0])) as local:
+        with TestClient(create_app(auth_context[0]), base_url="https://testserver") as local:
             return local.post("/api/v1/auth/register", json={**payload, "email": concurrent_email}).status_code
     with ThreadPoolExecutor(max_workers=6) as pool:
         statuses = list(pool.map(attempt, range(6)))
@@ -89,6 +89,11 @@ def test_login_wrong_password_inactive_and_me(auth_context):
     user_ref.update({"is_active": True})
     login = http.post("/api/v1/auth/login", json={"email": email, "password": "strong-pass-123"})
     assert login.status_code == 200
+    login_cookie = login.headers["set-cookie"].lower()
+    assert "httponly" in login_cookie
+    assert "secure" in login_cookie
+    assert "samesite=none" in login_cookie
+    assert "path=/" in login_cookie
     assert http.get("/api/v1/auth/me").json()["user"]["email"] == email
     profile = http.get("/api/v1/auth/participant")
     assert profile.status_code == 200
@@ -99,7 +104,13 @@ def test_logout_revokes_session_and_me_requires_auth(auth_context):
     _, _, _, http = auth_context
     email = unique_email()
     http.post("/api/v1/auth/register", json={"email": email, "full_name": "Logout User", "password": "strong-pass-123"})
-    assert http.post("/api/v1/auth/logout").status_code == 200
+    logout = http.post("/api/v1/auth/logout")
+    assert logout.status_code == 200
+    logout_cookie = logout.headers["set-cookie"].lower()
+    assert "httponly" in logout_cookie
+    assert "secure" in logout_cookie
+    assert "samesite=none" in logout_cookie
+    assert "path=/" in logout_cookie
     assert http.get("/api/v1/auth/me").status_code == 401
     assert http.post("/api/v1/auth/logout").status_code == 401
 
