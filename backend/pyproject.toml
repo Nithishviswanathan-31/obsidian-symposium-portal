@@ -15,7 +15,6 @@ dependencies = [
   "argon2-cffi>=23.1,<26",
   "PyJWT>=2.10,<3",
   "email-validator>=2.2,<3",
-  "razorpay>=2.0,<3.0",
 ]
 
 [project.optional-dependencies]

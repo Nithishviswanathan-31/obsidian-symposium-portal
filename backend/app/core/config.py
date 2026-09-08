@@ -30,9 +30,13 @@ class Settings(BaseSettings):
     password_min_length: int = 12
     auth_rate_limit_per_minute: int = 10
     payment_provider: str | None = None
-    razorpay_key_id: str | None = None
-    razorpay_key_secret: str | None = None
-    payment_webhook_secret: str | None = None
+    cashfree_client_id: str | None = None
+    cashfree_client_secret: str | None = None
+    cashfree_environment: Literal["sandbox", "production"] = "sandbox"
+    cashfree_webhook_secret: str | None = None
+    cashfree_api_version: str = "2025-01-01"
+    cashfree_webhook_version: str = "2025-01-01"
+    cashfree_webhook_tolerance_seconds: int = 300
 
     @field_validator("firebase_project_id")
     @classmethod
@@ -104,8 +108,16 @@ class Settings(BaseSettings):
     def validate_payment_config(self) -> "Settings":
         if self.payment_provider == "test" and self.app_env != "test":
             raise ValueError("Test payment provider is available only in test environment")
-        if self.payment_provider == "razorpay" and (not self.razorpay_key_id or not self.razorpay_key_secret or not self.payment_webhook_secret):
-            raise ValueError("Razorpay configuration requires server-side credentials and webhook secret")
+        if self.payment_provider == "cashfree" and (
+            not self.cashfree_client_id
+            or not self.cashfree_client_secret
+            or not self.cashfree_webhook_secret
+        ):
+            raise ValueError("Cashfree configuration requires server-side credentials and webhook secret")
+        if self.payment_provider not in {None, "test", "cashfree"}:
+            raise ValueError("Unsupported payment provider")
+        if self.cashfree_webhook_tolerance_seconds < 1:
+            raise ValueError("Cashfree webhook tolerance must be positive")
         return self
 
     @property

@@ -17,6 +17,7 @@ def now(): return datetime.now(UTC)
 class RegistrationConflict(ValueError): pass
 class RegistrationValidation(ValueError): pass
 class RegistrationNotFound(LookupError): pass
+def calculate_registration_amount_paise(rosters): return CHARGE_PAISE * sum(len(roster) for roster in rosters)
 
 class RegistrationService:
     def __init__(self, client: Client):
@@ -154,17 +155,19 @@ class RegistrationService:
             event=self.events.get_one_by_field("code",s.event_code.strip().upper())
             if event is None or not event.is_active or not event.is_published or not event.registration_open or event.status!=EventStatus.OPEN: raise RegistrationValidation("Event is not available for registration")
             if event.capability==EventCapability.INDIVIDUAL:
-                if s.participation_type.value!="INDIVIDUAL" or s.team_id: raise RegistrationValidation("Individual event cannot use a team")
+                if s.participation_type.value!="INDIVIDUAL" or s.team_id or s.roster_participant_ids: raise RegistrationValidation("Individual event cannot use a team")
                 snapshot=[user_id]; team_id=None
             else:
                 if s.participation_type.value!="TEAM" or not s.team_id: raise RegistrationValidation("Team event requires a team")
                 team=self.team(user_id,s.team_id); members=list(self.team_members(team.id)); ids=[m.participant_user_id for m in members if m.active]
                 if user_id not in ids: raise RegistrationValidation("Participant must belong to the team")
-                if event.min_team_size is None or len(ids)<event.min_team_size or (event.max_team_size and len(ids)>event.max_team_size): raise RegistrationValidation("Team size is outside event bounds")
-                snapshot=ids; team_id=team.id
+                snapshot=ids if s.roster_participant_ids is None else s.roster_participant_ids
+                if len(snapshot)!=len(set(snapshot)) or any(participant_id not in ids for participant_id in snapshot) or user_id not in snapshot: raise RegistrationValidation("Event roster must contain active team members")
+                if event.min_team_size is None or len(snapshot)<event.min_team_size or (event.max_team_size and len(snapshot)>event.max_team_size): raise RegistrationValidation("Team size is outside event bounds")
+                team_id=team.id
             resolved.append((event,s.participation_type,team_id,snapshot)); roster.extend(snapshot)
         if source not in {"ONLINE", "ON_SPOT"}: raise RegistrationValidation("Unsupported registration source")
-        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=CHARGE_PAISE*len(resolved),created_at=t,updated_at=t)
+        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=calculate_registration_amount_paise([snapshot for _,_,_,snapshot in resolved]),created_at=t,updated_at=t)
         refs=[self._claim(f"{user_id}:{e.id}") for e,_,_,_ in resolved]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
         def work(tx):
             for ref in refs:

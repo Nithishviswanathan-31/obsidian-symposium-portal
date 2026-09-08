@@ -31,7 +31,10 @@ export const sendTeamInvitation = (teamId: string, inviteeUserId: string) => req
 export const listTeamInvitations = () => req<TeamInvitation[]>("/api/v1/team-invitations");
 export const acceptTeamInvitation = (invitationId: string) => req<TeamInvitation>(`/api/v1/team-invitations/${invitationId}/accept`, { method: "POST" });
 export const rejectTeamInvitation = (invitationId: string) => req<TeamInvitation>(`/api/v1/team-invitations/${invitationId}/reject`, { method: "POST" });
-export const createRegistration = (selected_events: { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string }[]) => req<Registration>("/api/v1/me/registrations", { method: "POST", body: JSON.stringify({ selected_events }) });
+export type RegistrationSelection = { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string; roster_participant_ids?: string[] };
+export const createRegistration = (selected_events: RegistrationSelection[]) => req<Registration>("/api/v1/me/registrations", { method: "POST", body: JSON.stringify({ selected_events }) });
 export const listRegistrations = () => req<Registration[]>("/api/v1/me/registrations");
 export const getRegistration = (id: string) => req<Registration>(`/api/v1/me/registrations/${id}`);
-export const createPaymentOrder = (id: string) => req<{ id: string; provider: string; provider_order_id: string; amount_paise: number; status: string }>(`/api/v1/me/registrations/${id}/payment-order`, { method: "POST" });
+export type PaymentOrder = { id: string; obligation_id: string; provider: string; provider_order_id: string; payment_session_id: string | null; amount_paise: number; currency: string; status: string };
+export const createPaymentOrder = (id: string) => req<PaymentOrder>(`/api/v1/me/registrations/${id}/payment-order`, { method: "POST" });
+export const verifyPayment = (id: string, paymentId?: string) => req<{ id: string; amount_paise: number; amount_paid_paise: number; status: string; currency: string }>(`/api/v1/me/registrations/${id}/payment/verify`, { method: "POST", body: JSON.stringify({ payment_id: paymentId ?? null, signature: null }) });

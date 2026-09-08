@@ -133,13 +133,13 @@ The historical Phase 11 environment blockers are resolved: the project-local Jav
 runtime runs all 19 emulator tests, and the Next.js production build completes in an
 approved process environment. The current final audit also passes backend tests, Ruff,
 MyPy, compile, runtime import checks, frontend typecheck/lint/build, security gates, and
-the SQL, mock-data, pricing, and localhost audits. Live Firebase and Razorpay checks are
+the SQL, mock-data, pricing, and localhost audits. Live Firebase and Cashfree checks are
 reported as NOT CONFIGURED when production credentials are absent; no production data or
 real payment transaction is used by the test suite.
 
 ## Phase 11.1 validation update
 
-The complete Firestore Emulator suite now passes: 19 tests. The Next.js production build now passes when run outside the restricted process sandbox and produces all 34 routes. The emulator run also validated the corrected transaction uniqueness checks.
+The complete Firestore Emulator suite now passes: 27 tests. The Next.js production build now passes when run outside the restricted process sandbox and produces all 35 routes. The emulator run also validated the corrected transaction uniqueness checks.
 
 ## Phase 12 deployment validation
 

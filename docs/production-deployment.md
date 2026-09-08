@@ -26,10 +26,13 @@ origins, `work/jdk21`, and the test payment provider.
 | `JWT_SIGNING_KEY` | JWT signing secret | backend secret manager | yes | yes |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | token validation contract | backend | yes | no |
 | `NEXT_PUBLIC_API_BASE_URL` | FastAPI HTTPS origin | Netlify | yes | no |
-| `PAYMENT_PROVIDER` | configured provider identifier | backend | optional | no |
-| `RAZORPAY_KEY_ID` | provider public identifier | backend | when Razorpay is enabled | no |
-| `RAZORPAY_KEY_SECRET` | provider credential | backend secret manager | when Razorpay is enabled | yes |
-| `PAYMENT_WEBHOOK_SECRET` | webhook verification | backend secret manager | when webhooks are enabled | yes |
+| `PAYMENT_PROVIDER` | configured provider identifier; use `cashfree` | backend | optional | no |
+| `CASHFREE_CLIENT_ID` | Cashfree server-side client identifier | backend | when Cashfree is enabled | no |
+| `CASHFREE_CLIENT_SECRET` | Cashfree server-side API credential | backend secret manager | when Cashfree is enabled | yes |
+| `CASHFREE_ENVIRONMENT` | Cashfree environment: `sandbox` or `production` | backend | when Cashfree is enabled | no |
+| `CASHFREE_WEBHOOK_SECRET` | Cashfree webhook signature secret | backend secret manager | when Cashfree is enabled | yes |
+| `CASHFREE_API_VERSION` | Cashfree API version; use `2025-01-01` | backend | when Cashfree is enabled | no |
+| `CASHFREE_WEBHOOK_VERSION` | Cashfree webhook version; use `2025-01-01` | backend | when Cashfree is enabled | no |
 
 The repository contains templates only. Never commit `.env`, service-account JSON,
 private keys, or provider credentials.

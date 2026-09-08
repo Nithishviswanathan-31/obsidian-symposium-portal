@@ -59,6 +59,7 @@ class PaymentOrderDocument(MutableDocument):
     participant_user_id: str
     provider: str
     provider_order_id: str
+    provider_session_id: str | None = None
     amount_paise: StrictInt = Field(ge=0)
     currency: str = "INR"
     status: PaymentOrderStatus = PaymentOrderStatus.CREATED

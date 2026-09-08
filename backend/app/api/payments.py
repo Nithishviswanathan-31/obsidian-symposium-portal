@@ -28,17 +28,25 @@ def err(e):
     if isinstance(e,PaymentConflict):return HTTPException(409,str(e))
     if isinstance(e,PaymentNotFound):return HTTPException(404,"Resource not found")
     return HTTPException(422,str(e))
+def order_response(order):
+    return PaymentOrderResponse(id=order.id,obligation_id=order.obligation_id,provider=order.provider,provider_order_id=order.provider_order_id,payment_session_id=order.provider_session_id,amount_paise=order.amount_paise,currency=order.currency,status=order.status,created_at=order.created_at,updated_at=order.updated_at)
 @router.post("/api/v1/me/registrations/{registration_id}/payment-order",response_model=PaymentOrderResponse)
 def create_order(registration_id:str,user:Annotated[object,Depends(require_participant)],svc:Annotated[PaymentService,Depends(service)]):
-    try:return svc.create_order(user.user.id,registration_id)
+    try:return order_response(svc.create_order(user.user.id,registration_id))
     except (PaymentError,PaymentNotFound) as e:raise err(e) from None
 @router.post("/api/v1/me/registrations/{registration_id}/payment/verify",response_model=PaymentSummaryResponse)
 def verify(registration_id:str,payload:PaymentVerifyInput,user:Annotated[object,Depends(require_participant)],svc:Annotated[PaymentService,Depends(service)]):
-    try:return svc.verify(user.user.id,registration_id,payload.payment_id,payload.signature)
+    try:return svc.verify(user.user.id,registration_id,payload.payment_id or "",payload.signature or "")
     except (PaymentError,PaymentNotFound) as e:raise err(e) from None
 @router.post("/api/v1/payments/webhook")
 async def webhook(request:Request,svc:Annotated[PaymentService,Depends(service)]):
-    try:return {"processed":svc.webhook(await request.body(),request.headers.get("x-razorpay-signature",request.headers.get("x-payment-signature", "")))}
+    try:
+        return {"processed":svc.webhook(
+            await request.body(),
+            request.headers.get("x-webhook-signature", ""),
+            request.headers.get("x-webhook-timestamp", ""),
+            request.headers.get("x-webhook-version", ""),
+        )}
     except (PaymentError,PaymentNotFound) as e:raise err(e) from None
 @router.get("/api/v1/admin/payments",response_model=list[PaymentSummaryResponse])
 def admin_payments(_:Annotated[object,Depends(require_admin)],svc:Annotated[PaymentService,Depends(service)]):return list(svc.obligations.bounded_list(limit=100).items)

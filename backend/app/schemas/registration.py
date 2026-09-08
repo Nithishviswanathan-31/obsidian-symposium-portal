@@ -14,6 +14,7 @@ class SelectedEventInput(BaseModel):
     event_code: str
     participation_type: ParticipationType
     team_id: str | None = None
+    roster_participant_ids: list[str] | None = None
 class RegistrationCreateInput(BaseModel):
     selected_events: list[SelectedEventInput] = Field(min_length=1,max_length=25)
 class TeamCreateInput(BaseModel): name: str = Field(min_length=1,max_length=120)

@@ -206,7 +206,7 @@ export default function AdminOnSpotPage() {
           <label>Event<select value={eventCode} onChange={(event) => { setEventCode(event.target.value); setTeamId(""); }} required><option value="">Select event</option>{events.map((event) => <option key={event.id} value={event.code}>{event.code} · {event.name} ({event.capability})</option>)}</select></label>
           {isTeamEvent ? <label>Team<select value={teamId} onChange={(event) => setTeamId(event.target.value)} required><option value="">Select team</option>{teams.filter((team) => team.active).map((team) => <option key={team.id} value={team.id}>{team.name} ({team.members.filter((member) => member.active).length} members)</option>)}</select></label> : null}
           <label>Payment method<select value="MANUAL" disabled><option value="MANUAL">Manual payment at desk</option></select></label>
-          <p className="detail-muted">The backend calculates the amount from the selected event. Razorpay remains fail-closed when production credentials are unavailable.</p>
+          <p className="detail-muted">The backend calculates the amount from the selected event. Online Cashfree checkout is not used for Admin on-spot registration; this flow records the desk payment through the existing manual-payment path.</p>
           <button type="submit" disabled={registering || !selectedParticipant || !selectedEvent}>{registering ? "Confirming…" : "Confirm registration"}</button>
         </form>
       </section>

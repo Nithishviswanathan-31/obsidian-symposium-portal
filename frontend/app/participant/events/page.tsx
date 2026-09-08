@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { listEvents, type EventItem } from "@/lib/events";
 import { createRegistration, listMyTeams, type Team } from "@/lib/registrations";
 
-type Selection = { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string };
+type Selection = { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string; roster_participant_ids?: string[] };
 
 export default function ParticipantEventsPage() {
   const [events, setEvents] = useState<EventItem[]>([]);
@@ -68,10 +68,19 @@ export default function ParticipantEventsPage() {
             <h2>{event.name}</h2>
             <p>{event.capability === "TEAM" ? "Team entry" : "Individual entry"} · ₹{event.fee_paise / 100}</p>
           </label>
-          {selection?.participation_type === "TEAM" ? <label>Team<select value={selection.team_id ?? ""} onChange={(change) => setSelected((current) => ({ ...current, [event.code]: { ...selection, team_id: change.target.value || undefined } }))}>
+          {selection?.participation_type === "TEAM" ? <label>Team<select value={selection.team_id ?? ""} onChange={(change) => {
+            const team = teams.find((candidate) => candidate.id === change.target.value);
+            setSelected((current) => ({ ...current, [event.code]: { ...selection, team_id: change.target.value || undefined, roster_participant_ids: team?.members.filter((member) => member.active).map((member) => member.participant_id) } }));
+          }}>
             <option value="">Select a team</option>
             {teams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
           </select></label> : null}
+          {selection?.participation_type === "TEAM" && selection.team_id && (() => {
+            const team = teams.find((candidate) => candidate.id === selection.team_id);
+            if (!team) return null;
+            const roster = selection.roster_participant_ids ?? team.members.filter((member) => member.active).map((member) => member.participant_id);
+            return <fieldset><legend>Event roster ({roster.length} selected)</legend>{team.members.filter((member) => member.active).map((member) => <label key={member.participant_id}><input type="checkbox" checked={roster.includes(member.participant_id)} onChange={(change) => setSelected((current) => ({ ...current, [event.code]: { ...selection, roster_participant_ids: change.target.checked ? [...roster, member.participant_id] : roster.filter((id) => id !== member.participant_id) } }))} />{member.display_name ?? member.participant_id}</label>)}</fieldset>;
+          })()}
           <Link href={`/participant/events/${event.code}`}>View event</Link>
         </article>;
       })}
