@@ -86,11 +86,11 @@ def remove_member(team_id:str,participant_id:str,user:Annotated[object,Depends(r
 def create_registration(payload:RegistrationCreateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try:
         r=service.create_registration(user.user.id,payload.selected_events); reg,pay,parts=service.get_registration(user.user.id,r.id)
-        return RegistrationResponse(id=reg.id,registration_number=reg.registration_number,participant_user_id=reg.participant_user_id,status=reg.status,payment=PaymentSummary(id=pay.id,amount_paise=pay.amount_paise,status=pay.status),participations=[ParticipationResponse(id=p.id,event_id=p.event_id,participation_type=p.participation_type,team_id=p.team_id,roster_snapshot=p.roster_snapshot,status=p.status) for p in parts],created_at=reg.created_at,updated_at=reg.updated_at,version=reg.version)
+        return RegistrationResponse.model_validate(service.response_data(user.user.id, reg, pay, parts))
     except (RegistrationConflict,RegistrationValidation) as e: raise err(e) from None
 def response(service,user_id,r):
     reg,pay,parts=service.get_registration(user_id,r.id)
-    return RegistrationResponse(id=reg.id,registration_number=reg.registration_number,participant_user_id=reg.participant_user_id,status=reg.status,payment=PaymentSummary(id=pay.id,amount_paise=pay.amount_paise,status=pay.status),participations=[ParticipationResponse(id=p.id,event_id=p.event_id,participation_type=p.participation_type,team_id=p.team_id,roster_snapshot=p.roster_snapshot,status=p.status) for p in parts],created_at=reg.created_at,updated_at=reg.updated_at,version=reg.version)
+    return RegistrationResponse.model_validate(service.response_data(user_id, reg, pay, parts))
 @router.get("/registrations",response_model=list[RegistrationResponse])
 def list_registrations(user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]): return [response(service,user.user.id,r) for r in service.list_registrations(user.user.id)]
 @router.get("/registrations/{registration_id}",response_model=RegistrationResponse)

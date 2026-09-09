@@ -3,11 +3,13 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { listEvents, type EventItem } from "@/lib/events";
 import { criteria as loadCriteria, getScore, saveScore, submitScore, type Criteria, type ScoreSubmission } from "@/lib/judging";
 
 export default function ScorePage() {
   const { eventId, participationId } = useParams<{ eventId: string; participationId: string }>();
   const [rubric, setRubric] = useState<Criteria | null>(null);
+  const [event, setEvent] = useState<EventItem | null>(null);
   const [submission, setSubmission] = useState<ScoreSubmission | null>(null);
   const [scores, setScores] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
@@ -17,10 +19,11 @@ export default function ScorePage() {
 
   useEffect(() => {
     if (!eventId || !participationId) return;
-    Promise.all([loadCriteria(eventId), getScore(participationId)])
-      .then(([loadedRubric, loadedSubmission]) => {
+    Promise.all([loadCriteria(eventId), getScore(participationId), listEvents()])
+      .then(([loadedRubric, loadedSubmission, events]) => {
         setRubric(loadedRubric);
         setSubmission(loadedSubmission);
+        setEvent(events.find((candidate) => candidate.id === eventId) ?? null);
         setScores(loadedSubmission?.scores ?? {});
         setNotes(loadedSubmission?.notes ?? "");
         setState("ready");
@@ -50,8 +53,8 @@ export default function ScorePage() {
 
   return <main>
     <p className="eyebrow">Judge / Score entry</p>
-    <h1>{participationId}</h1>
-    <p className="form-note">Criteria version {rubric.criteria_version}. The server calculates the weighted total.</p>
+    <h1>{event?.name ?? event?.code ?? "Assigned event"}</h1>
+    <p className="form-note">{event?.code ? `${event.code} · ` : ""}Participation reference: {participationId}. Criteria version {rubric.criteria_version}. The server calculates the weighted total.</p>
     <section className="auth-card" aria-labelledby="criteria-title">
       <h2 id="criteria-title">{rubric.title}</h2>
       <div className="auth-form">

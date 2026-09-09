@@ -31,8 +31,13 @@ class TeamInvitationResponse(BaseModel):
     invitee_user_id: str; status: TeamInvitationStatus; created_at: datetime; updated_at: datetime; version: int
 class PaymentSummary(BaseModel): id: str; amount_paise: int; status: PaymentStatus
 class ParticipationResponse(BaseModel):
-    id: str; event_id: str; participation_type: ParticipationType; team_id: str|None; roster_snapshot: list[str]; status: str
+    id: str; event_id: str; event_code: str | None = None; event_name: str | None = None
+    participation_type: ParticipationType; team_id: str|None; team_name: str | None = None
+    roster_snapshot: list[str]; roster_names: list[str] = []; roster_count: int = 0; status: str
 class RegistrationResponse(BaseModel):
     id: str; registration_number: str; participant_user_id: str; status: RegistrationStatus
     payment: PaymentSummary; participations: list[ParticipationResponse]
+    participant_name: str | None = None; participant_email: str | None = None
+    college: str | None = None; department: str | None = None; course: str | None = None
+    student_id: str | None = None; year_of_study: int | None = None; semester: int | None = None
     created_at: datetime; updated_at: datetime; version: int

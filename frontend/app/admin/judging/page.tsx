@@ -137,7 +137,7 @@ export default function AdminJudging() {
           <button type="submit" disabled={assigning || !judgeId || !eventId}>{assigning ? "Assigning…" : "Assign event"}</button>
         </form>
         <ul>
-          {assignments.map((assignment) => <li key={assignment.id}>{assignment.judge_id} · {assignment.event_id} · {assignment.is_active ? "Active" : "Inactive"}</li>)}
+          {assignments.map((assignment) => <li key={assignment.id}>{assignment.event_name ?? assignment.event_code ?? "Event"} · {assignment.is_active ? "Active" : "Inactive"}</li>)}
         </ul>
       </section>
 

@@ -1,7 +1,7 @@
 import { apiRequest, apiUrl } from "@/lib/api";
 
 export type AdminRow = Record<string, unknown>;
-export type AttendanceRecord = { id: string; participant_id: string; event_id: string; checked_in: boolean; checked_out: boolean };
+export type AttendanceRecord = { id: string; participant_id: string; event_id: string; event_code: string | null; event_name: string | null; team_name: string | null; checked_in: boolean; checked_out: boolean };
 export type Venue = { id: string; name: string; normalized_name: string; description: string | null; capacity: number | null; is_active: boolean; created_at?: string; updated_at?: string; version?: number };
 export type Schedule = { id: string; event_id: string; venue_id: string; venue_name?: string | null; event_date: string; start_time: string; end_time: string; room_or_hall: string; lunch_interval: string | null; snack_interval: string | null; is_published: boolean; created_at?: string; updated_at?: string; version?: number };
 
@@ -57,7 +57,7 @@ export type OnSpotRegistration = {
     participations: { id: string; event_id: string; participation_type: string; team_id: string | null; roster_snapshot: string[]; status: string }[];
   };
   participant: OnSpotParticipant;
-  receipt: { registration_number: string; participant_name: string; event_names: string[]; amount_paise: number; payment_status: string };
+  receipt: { registration_number: string; participant_name: string; event_names: string[]; team_names: string[]; selected_member_count: number; amount_paise: number; payment_status: string };
 };
 
 export const searchOnSpotParticipants = (query: string) =>

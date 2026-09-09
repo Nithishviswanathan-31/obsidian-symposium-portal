@@ -64,6 +64,14 @@ def _user_response(service: AuthService, authenticated: AuthenticatedUser) -> Us
     return UserResponse.model_validate(service._public_user(authenticated.user))
 
 
+def _participant_response(service: AuthService, user_id: str, participant) -> ParticipantResponse:
+    user = service.get_user(user_id)
+    data = participant.model_dump(exclude={"id", "schema_version", "version"})
+    data["email"] = user.email if user else None
+    data["full_name"] = user.full_name if user else None
+    return ParticipantResponse.model_validate(data)
+
+
 def _cookie_is_secure(request: Request) -> bool:
     forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",", 1)[0].strip().lower()
     return forwarded_proto == "https" or request.url.scheme == "https"
@@ -176,7 +184,7 @@ def participant_profile(user: Annotated[AuthenticatedUser, Depends(require_parti
     participant = service.get_participant(user.user.id)
     if participant is None or participant.user_id != user.user.id:
         raise HTTPException(status_code=404, detail="Resource not found")
-    return ParticipantResponse.model_validate(participant.model_dump(exclude={"id", "schema_version", "version"}))
+    return _participant_response(service, user.user.id, participant)
 
 
 @router.patch("/participant", response_model=ParticipantResponse)
@@ -188,7 +196,7 @@ def update_participant_profile(
     participant = service.update_participant(user.user.id, payload.model_dump())
     if participant is None:
         raise HTTPException(status_code=404, detail="Resource not found")
-    return ParticipantResponse.model_validate(participant.model_dump(exclude={"id", "schema_version", "version"}))
+    return _participant_response(service, user.user.id, participant)
 
 
 @router.post("/password-reset/request", response_model=PasswordResetResponse)

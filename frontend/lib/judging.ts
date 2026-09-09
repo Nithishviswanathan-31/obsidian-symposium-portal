@@ -24,6 +24,8 @@ export type Assignment = {
   id: string;
   judge_id: string;
   event_id: string;
+  event_code: string | null;
+  event_name: string | null;
   is_active: boolean;
 };
 
@@ -76,7 +78,7 @@ export const createCriteria = (eventId: string, payload: CriteriaInput) =>
     method: "POST",
     body: JSON.stringify(payload),
   });
-export const participants = (id: string) => apiRequest<{ id: string; event_id: string }[]>(`/api/v1/judge/events/${id}/participants`);
+export const participants = (id: string) => apiRequest<{ id: string; event_id: string; participant_id: string; participant_name: string | null; team_name: string | null }[]>(`/api/v1/judge/events/${id}/participants`);
 export const getScore = (id: string) => apiRequest<ScoreSubmission | null>(`/api/v1/judge/score-submissions/${id}`);
 export const saveScore = (id: string, scores: Record<string, number>, notes?: string) =>
   apiRequest<ScoreSubmission>(`/api/v1/judge/score-submissions/${id}`, { method: "PUT", body: JSON.stringify({ scores, notes }) });

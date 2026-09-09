@@ -75,6 +75,8 @@ class MeResponse(BaseModel):
 
 class ParticipantResponse(BaseModel):
     user_id: str
+    email: EmailStr | None = None
+    full_name: str | None = None
     college: str | None = None
     department: str | None = None
     course: str | None = None
@@ -92,6 +94,7 @@ class ParticipantResponse(BaseModel):
 class ParticipantProfileUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    full_name: str | None = Field(default=None, min_length=1, max_length=160)
     contact_phone: str = Field(min_length=3, max_length=40)
     whatsapp_number: str | None = Field(default=None, max_length=40)
     college: str = Field(min_length=1, max_length=160)
@@ -100,3 +103,13 @@ class ParticipantProfileUpdateRequest(BaseModel):
     student_id: str = Field(min_length=1, max_length=80)
     year_of_study: int = Field(ge=1, le=10)
     semester: int = Field(ge=1, le=12)
+
+    @field_validator("full_name")
+    @classmethod
+    def clean_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = " ".join(value.split())
+        if not value:
+            raise ValueError("Full name is required")
+        return value

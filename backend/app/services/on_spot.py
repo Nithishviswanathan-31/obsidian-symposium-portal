@@ -15,8 +15,6 @@ from app.schemas.admin import (
     OnSpotRegistrationResponse,
 )
 from app.schemas.registration import (
-    ParticipationResponse,
-    PaymentSummary,
     RegistrationResponse,
 )
 from app.services.auth import AuthService, DuplicateEmailError
@@ -81,6 +79,9 @@ class OnSpotService:
             email=str(user["email"]),
             full_name=str(user["full_name"]),
             contact_phone=participant.contact_phone,
+            whatsapp_number=participant.whatsapp_number,
+            department=participant.department,
+            student_id=participant.student_id,
             college=participant.college,
             course=participant.course,
             year_of_study=participant.year_of_study,
@@ -184,20 +185,19 @@ class OnSpotService:
             raise OnSpotValidation("Registration could not be reloaded after payment")
         registration, _, participations = self.registrations._detail(participant_id, refreshed_registration)
         event_names = []
+        team_names = []
+        selected_member_count = 0
         for participation in participations:
             event = self.registrations.events.get_by_id(participation.event_id)
             if event is not None:
                 event_names.append(event.name)
-        registration_response = RegistrationResponse(
-            id=registration.id,
-            registration_number=registration.registration_number,
-            participant_user_id=registration.participant_user_id,
-            status=registration.status,
-            payment=PaymentSummary(id=settled.id, amount_paise=settled.amount_paise, status=settled.status),
-            participations=[ParticipationResponse(id=item.id, event_id=item.event_id, participation_type=item.participation_type, team_id=item.team_id, roster_snapshot=item.roster_snapshot, status=item.status.value) for item in participations],
-            created_at=registration.created_at,
-            updated_at=registration.updated_at,
-            version=registration.version,
+            if participation.team_id:
+                team = self.registrations.teams.get_by_id(participation.team_id)
+                if team is not None:
+                    team_names.append(team.name)
+            selected_member_count += len(participation.roster_snapshot)
+        registration_response = RegistrationResponse.model_validate(
+            self.registrations.response_data(participant_id, registration, settled, participations)
         )
         self._audit(
             actor_user_id=actor_user_id,
@@ -210,6 +210,8 @@ class OnSpotService:
             registration_number=registration.registration_number,
             participant_name=participant.full_name,
             event_names=event_names,
+            team_names=team_names,
+            selected_member_count=selected_member_count,
             amount_paise=settled.amount_paise,
             payment_status=settled.status,
         )

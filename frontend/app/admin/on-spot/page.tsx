@@ -211,7 +211,7 @@ export default function AdminOnSpotPage() {
         </form>
       </section>
 
-      {result ? <section className="auth-card" aria-labelledby="receipt-title"><p className="eyebrow">Step 7</p><h2 id="receipt-title">Registration receipt</h2><dl className="detail-list"><div><dt>Registration number</dt><dd>{result.receipt.registration_number}</dd></div><div><dt>Participant</dt><dd>{result.receipt.participant_name}</dd></div><div><dt>Event</dt><dd>{result.receipt.event_names.join(", ")}</dd></div><div><dt>Amount</dt><dd>₹{result.receipt.amount_paise / 100}</dd></div><div><dt>Payment status</dt><dd>{result.receipt.payment_status}</dd></div><div><dt>Registration status</dt><dd>{result.registration.status}</dd></div></dl></section> : null}
+      {result ? <section className="auth-card" aria-labelledby="receipt-title"><p className="eyebrow">Step 7</p><h2 id="receipt-title">Registration receipt</h2><dl className="detail-list"><div><dt>Registration number</dt><dd>{result.receipt.registration_number}</dd></div><div><dt>Participant</dt><dd>{result.receipt.participant_name}</dd></div><div><dt>Event</dt><dd>{result.receipt.event_names.join(", ")}</dd></div>{result.receipt.team_names.length ? <div><dt>Team</dt><dd>{result.receipt.team_names.join(", ")}</dd></div> : null}<div><dt>Selected participants</dt><dd>{result.receipt.selected_member_count}</dd></div><div><dt>Amount</dt><dd>₹{result.receipt.amount_paise / 100}</dd></div><div><dt>Payment status</dt><dd>{result.receipt.payment_status}</dd></div><div><dt>Registration status</dt><dd>{result.registration.status}</dd></div></dl></section> : null}
     </main>
   );
 }

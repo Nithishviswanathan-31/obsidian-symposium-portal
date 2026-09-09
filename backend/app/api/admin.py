@@ -54,7 +54,7 @@ for _kind in ("registrations","participants","teams","payments","attendance","ju
  router.add_api_route(f"/{_kind}",list_kind(_kind),methods=["GET"])
 @router.get("/reports/{kind}.{fmt}")
 def report(kind:str,fmt:str,_:Annotated[object,Depends(require_admin)],s:Annotated[AdminService,Depends(svc)]):
- if kind not in s.models and kind!="final":raise HTTPException(404,"Report not found")
+ if kind not in s.models and kind not in s.report_aliases and kind!="final":raise HTTPException(404,"Report not found")
  if kind=="final":kind="registrations"
  if fmt=="csv":return Response(s.csv_bytes(kind),media_type="text/csv",headers={"Content-Disposition":f'attachment; filename="{kind}.csv"'})
  if fmt=="xlsx":return Response(s.xlsx_bytes(kind),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

@@ -151,6 +151,12 @@ class AuthService:
             return None
         return ParticipantDocument.from_firestore(snapshot.id, snapshot.to_dict())
 
+    def get_user(self, user_id: str) -> UserDocument | None:
+        snapshot = self._user_ref(user_id).get()
+        if not snapshot.exists:
+            return None
+        return UserDocument.from_firestore(snapshot.id, snapshot.to_dict())
+
     def register(
         self, *, email: str, full_name: str, password: str,
         contact_phone: str | None = None, whatsapp_number: str | None = None,
@@ -213,10 +219,15 @@ class AuthService:
         if participant is None:
             return None
         merged = participant.model_dump()
+        full_name = data.pop("full_name", None)
         merged.update(data)
         merged["updated_at"] = _now()
         updated = ParticipantDocument.model_validate(merged)
         self._participant_ref(user_id).set(updated.to_firestore())
+        if full_name is not None:
+            user = self.get_user(user_id)
+            if user is not None:
+                self._user_ref(user_id).set(user.model_copy(update={"full_name": full_name, "updated_at": _now()}).to_firestore())
         return updated
 
     def create_judge(self, *, email: str, full_name: str, password: str) -> dict[str, Any]:

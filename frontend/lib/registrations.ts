@@ -16,9 +16,17 @@ export type TeamInvitation = { id: string; team_id: string; team_name: string; i
 export type Registration = {
   id: string;
   registration_number: string;
+  participant_name: string | null;
+  participant_email: string | null;
+  college: string | null;
+  department: string | null;
+  course: string | null;
+  student_id: string | null;
+  year_of_study: number | null;
+  semester: number | null;
   status: string;
   payment: { id: string; amount_paise: number; status: string };
-  participations: { id: string; event_id: string; participation_type: string; team_id: string | null; roster_snapshot: string[]; status: string }[];
+  participations: { id: string; event_id: string; event_code: string | null; event_name: string | null; participation_type: string; team_id: string | null; team_name: string | null; roster_snapshot: string[]; roster_names: string[]; roster_count: number; status: string }[];
 };
 
 const req = apiRequest;

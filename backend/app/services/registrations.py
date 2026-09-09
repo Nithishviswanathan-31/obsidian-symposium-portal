@@ -182,6 +182,46 @@ class RegistrationService:
     def _detail(self,user_id,reg):
         payment=self.payments.get_by_id(reg.payment_obligation_id); page=self.parts.bounded_filtered_list(filters=(("registration_id",reg.id),),limit=100)
         return reg,payment,page.items
+    def response_data(self, user_id, reg, payment, parts):
+        participant = self.participants.get_by_id(user_id)
+        user = self.users.get_by_id(user_id)
+        participation_rows = []
+        for part in parts:
+            event = self.events.get_by_id(part.event_id)
+            team = self.teams.get_by_id(part.team_id) if part.team_id else None
+            roster_names = [self._user_summary(member_id)["full_name"] for member_id in part.roster_snapshot]
+            participation_rows.append({
+                "id": part.id,
+                "event_id": part.event_id,
+                "event_code": event.code if event else None,
+                "event_name": event.name if event else None,
+                "participation_type": part.participation_type,
+                "team_id": part.team_id,
+                "team_name": team.name if team else None,
+                "roster_snapshot": part.roster_snapshot,
+                "roster_names": roster_names,
+                "roster_count": len(part.roster_snapshot),
+                "status": part.status.value,
+            })
+        return {
+            "id": reg.id,
+            "registration_number": reg.registration_number,
+            "participant_user_id": reg.participant_user_id,
+            "status": reg.status,
+            "payment": {"id": payment.id, "amount_paise": payment.amount_paise, "status": payment.status},
+            "participations": participation_rows,
+            "participant_name": user.full_name if user else None,
+            "participant_email": user.email if user else None,
+            "college": participant.college if participant else None,
+            "department": participant.department if participant else None,
+            "course": participant.course if participant else None,
+            "student_id": participant.student_id if participant else None,
+            "year_of_study": participant.year_of_study if participant else None,
+            "semester": participant.semester if participant else None,
+            "created_at": reg.created_at,
+            "updated_at": reg.updated_at,
+            "version": reg.version,
+        }
     def list_registrations(self,user_id): return tuple(r for r in self.registrations.bounded_list(limit=100).items if r.participant_user_id==user_id)
     def get_registration(self,user_id,reg_id):
         r=self.registrations.get_by_id(reg_id)

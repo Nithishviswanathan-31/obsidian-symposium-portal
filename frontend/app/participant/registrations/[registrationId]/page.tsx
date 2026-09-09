@@ -1,9 +1,11 @@
 "use client";
 
 import Script from "next/script";
+import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { getParticipantProfile, type ParticipantProfile } from "@/lib/auth";
 import { createPaymentOrder, getRegistration, type PaymentOrder, type Registration } from "@/lib/registrations";
 
 declare global {
@@ -17,6 +19,7 @@ declare global {
 export default function RegistrationDetail() {
   const { registrationId } = useParams<{ registrationId: string }>();
   const [item, setItem] = useState<Registration | null>(null);
+  const [profile, setProfile] = useState<ParticipantProfile | null>(null);
   const [paymentOrder, setPaymentOrder] = useState<PaymentOrder | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +27,9 @@ export default function RegistrationDetail() {
   useEffect(() => {
     void Promise.resolve().then(async () => {
       try {
-        setItem(await getRegistration(registrationId));
+        const [registration, participantProfile] = await Promise.all([getRegistration(registrationId), getParticipantProfile()]);
+        setItem(registration);
+        setProfile(participantProfile);
       } catch {
         setItem(null);
       }
@@ -68,15 +73,18 @@ export default function RegistrationDetail() {
   return <main>
     <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" strategy="afterInteractive" />
     <p className="eyebrow">Registration detail</p>
-    <h1>{item.registration_number}</h1>
-    <p>Status: {item.status}</p>
-    <p>Payment: {item.payment.status} · ₹{item.payment.amount_paise / 100}</p>
-    {item.status === "DRAFT" && item.payment.status === "PENDING" && !paymentOrder && <button disabled={busy} onClick={() => void order()}>{busy ? "Creating payment order..." : "Create Payment Order"}</button>}
+    <h1>{item.participations.map((participation) => participation.event_name ?? participation.event_code ?? "Event").join(" · ")}</h1>
+    <p>Registration No: {item.registration_number}</p>
+    <p>Status: {item.status} · Payment: {item.payment.status}</p>
+    <p>Participant: {item.participant_name ?? "Participant"}</p>
+    {item.college ? <p>College: {item.college}</p> : null}
+    {profile && !profile.contact_phone ? <section className="state-panel" role="alert"><p>Your contact number is required to continue with payment.</p><Link href="/account">Edit Profile</Link></section> : null}
+    {item.status === "DRAFT" && item.payment.status === "PENDING" && !paymentOrder && profile?.contact_phone && <button disabled={busy} onClick={() => void order()}>{busy ? "Creating payment order..." : "Create Payment Order"}</button>}
     {paymentOrder?.payment_session_id && <section className="state-panel">
       <p>Amount due: ₹{paymentOrder.amount_paise / 100}</p>
       <button disabled={busy} onClick={() => void proceed()}>Proceed to Secure Payment</button>
     </section>}
     {message && <p className="form-note" role="status">{message}</p>}
-    <ul>{item.participations.map((participation) => <li key={participation.id}>{participation.event_id} · {participation.participation_type}{participation.team_id ? ` · team ${participation.team_id}` : ""}</li>)}</ul>
+    <section aria-labelledby="selected-events-title"><h2 id="selected-events-title">Selected events</h2><ul>{item.participations.map((participation) => <li key={participation.id}><strong>{participation.event_name ?? participation.event_code ?? "Event"}</strong> · {participation.participation_type}{participation.team_name ? ` · Team: ${participation.team_name}` : ""} · {participation.roster_count} participant{participation.roster_count === 1 ? "" : "s"}</li>)}</ul></section>
   </main>;
 }

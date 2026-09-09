@@ -77,6 +77,8 @@ class OnSpotReceiptResponse(BaseModel):
     registration_number: str
     participant_name: str
     event_names: list[str]
+    team_names: list[str] = []
+    selected_member_count: int = 0
     amount_paise: int
     payment_status: PaymentStatus
 

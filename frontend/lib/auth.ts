@@ -14,6 +14,8 @@ export type User = {
 
 export type ParticipantProfile = {
   user_id: string;
+  email: string | null;
+  full_name: string | null;
   college: string | null;
   department: string | null;
   course: string | null;
@@ -60,7 +62,7 @@ export function register(payload: {
 }
 
 export const getParticipantProfile = () => apiRequest<ParticipantProfile>("/api/v1/auth/participant");
-export const updateParticipantProfile = (payload: Omit<ParticipantProfile, "user_id" | "profile_notes" | "is_active" | "created_at" | "updated_at">) =>
+export const updateParticipantProfile = (payload: Omit<ParticipantProfile, "user_id" | "email" | "profile_notes" | "is_active" | "created_at" | "updated_at">) =>
   apiRequest<ParticipantProfile>("/api/v1/auth/participant", { method: "PATCH", body: JSON.stringify(payload) });
 
 export function logout(): Promise<{ message: string }> {

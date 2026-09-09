@@ -1,6 +1,7 @@
 "use client";
 
 import { useParams } from "next/navigation";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { getRegistration, verifyPayment, type Registration } from "@/lib/registrations";
@@ -26,6 +27,6 @@ export default function PaymentResult() {
   return <main>
     <p className="eyebrow">Payment result</p>
     <h1>{message}</h1>
-    {item && <p>Registration {item.registration_number} · {item.payment.status}</p>}
+    {item && <section className="state-panel"><h2>{item.participations.map((participation) => participation.event_name ?? participation.event_code ?? "Event").join(" · ")}</h2><p>Payment verification: {message}</p><p>Amount: ₹{item.payment.amount_paise / 100}</p><p>Registration No: {item.registration_number}</p><Link href={`/participant/registrations/${registrationId}`}>View registration</Link></section>}
   </main>;
 }
