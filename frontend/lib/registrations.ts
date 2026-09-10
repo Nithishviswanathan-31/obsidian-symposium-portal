@@ -7,10 +7,10 @@ export type Team = {
   owner_name: string | null;
   is_owner: boolean;
   active: boolean;
-  members: { participant_id: string; active: boolean; display_name: string | null; email: string | null }[];
+  members: { participant_id: string; active: boolean; display_name: string | null; email: string | null; college: string | null; department: string | null; course: string | null; student_id: string | null; is_current_user: boolean }[];
 };
 
-export type TeamParticipant = { participant_id: string; full_name: string; email: string; college: string | null; student_id: string | null };
+export type TeamParticipant = { participant_id: string; full_name: string; email: string; college: string | null; department: string | null; course: string | null; student_id: string | null; contact_phone: string | null; invite_state: "AVAILABLE" | "ALREADY_MEMBER" | "ANOTHER_ACTIVE_TEAM"; can_invite: boolean };
 export type TeamInvitation = { id: string; team_id: string; team_name: string; inviter_user_id: string; inviter_name: string; invitee_user_id: string; status: "PENDING" | "ACCEPTED" | "REJECTED"; created_at: string; updated_at: string; version: number };
 
 export type Registration = {
@@ -33,8 +33,12 @@ const req = apiRequest;
 
 export const listMyTeams = () => req<Team[]>("/api/v1/me/teams");
 export const createTeam = (name: string) => req<Team>("/api/v1/me/teams", { method: "POST", body: JSON.stringify({ name }) });
+export const updateTeam = (teamId: string, name: string) => req<Team>(`/api/v1/me/teams/${teamId}`, { method: "PATCH", body: JSON.stringify({ name }) });
+export const deactivateTeam = (teamId: string) => req<Team>(`/api/v1/me/teams/${teamId}`, { method: "DELETE" });
+export const leaveTeam = (teamId: string) => req<void>(`/api/v1/me/teams/${teamId}/leave`, { method: "DELETE" });
 export const addMember = (teamId: string, participantId: string) => req<void>(`/api/v1/me/teams/${teamId}/members`, { method: "POST", body: JSON.stringify({ participant_id: participantId }) });
-export const searchTeamParticipants = (query: string) => req<TeamParticipant[]>(`/api/v1/me/team-participants?query=${encodeURIComponent(query)}`);
+export const removeTeamMember = (teamId: string, participantId: string) => req<void>(`/api/v1/me/teams/${teamId}/members/${participantId}`, { method: "DELETE" });
+export const searchTeamParticipants = (query: string, teamId?: string) => req<TeamParticipant[]>(`/api/v1/me/team-participants?query=${encodeURIComponent(query)}${teamId ? `&team_id=${encodeURIComponent(teamId)}` : ""}`);
 export const sendTeamInvitation = (teamId: string, inviteeUserId: string) => req<TeamInvitation>(`/api/v1/teams/${teamId}/invitations`, { method: "POST", body: JSON.stringify({ invitee_user_id: inviteeUserId }) });
 export const listTeamInvitations = () => req<TeamInvitation[]>("/api/v1/team-invitations");
 export const acceptTeamInvitation = (invitationId: string) => req<TeamInvitation>(`/api/v1/team-invitations/${invitationId}/accept`, { method: "POST" });

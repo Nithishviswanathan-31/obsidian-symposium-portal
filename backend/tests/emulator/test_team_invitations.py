@@ -1,14 +1,17 @@
 """Participant team and invitation workflows against the Firestore Emulator."""
 
 import os
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.db.collections import Collection
 from app.db.firestore import get_firestore_client
 from app.main import create_app
+from app.models.events import EventCapability, EventDocument, EventStatus
 
 pytestmark = pytest.mark.emulator
 
@@ -104,3 +107,141 @@ def test_team_invitation_lifecycle_and_authorization(team_context):
     rejected_id = rejected_pending.json()[0]["id"]
     assert http.post(f"/api/v1/team-invitations/{rejected_id}/reject").status_code == 200
     assert http.get("/api/v1/team-invitations").json() == []
+
+
+def test_team_edit_leave_deactivate_and_search_states(team_context):
+    http, client = team_context
+    leader_email, leader_id = _create_user(http, "Team Manager")
+    member_email, member_id = _create_user(http, "Current Member")
+    other_email, other_id = _create_user(http, "Other Team Member")
+
+    _login(http, leader_email)
+    created = http.post("/api/v1/me/teams", json={"name": "  Event Crew  "})
+    assert created.status_code == 201, created.text
+    team_id = created.json()["id"]
+    assert created.json()["name"] == "Event Crew"
+    assert created.json()["members"][0]["college"] == "QA College"
+    assert created.json()["members"][0]["department"] == "Computer Science"
+
+    invitation = http.post(f"/api/v1/teams/{team_id}/invitations", json={"invitee_user_id": member_id})
+    assert invitation.status_code == 201, invitation.text
+    _login(http, member_email)
+    assert http.post(f"/api/v1/team-invitations/{invitation.json()['id']}/accept").status_code == 200
+
+    _login(http, other_email)
+    other_team = http.post("/api/v1/me/teams", json={"name": "Other Crew"})
+    assert other_team.status_code == 201, other_team.text
+
+    _login(http, leader_email)
+    updated = http.patch(f"/api/v1/me/teams/{team_id}", json={"name": "  Event Crew X  "})
+    assert updated.status_code == 200 and updated.json()["name"] == "Event Crew X"
+    assert http.patch(f"/api/v1/me/teams/{team_id}", json={"name": "   "}).status_code == 422
+
+    search = http.get(f"/api/v1/me/team-participants?query=Current&team_id={team_id}")
+    assert search.status_code == 200
+    current_match = next(item for item in search.json() if item["participant_id"] == member_id)
+    assert current_match["invite_state"] == "ALREADY_MEMBER"
+    assert current_match["can_invite"] is False
+    search_other = http.get("/api/v1/me/team-participants?query=Other")
+    assert search_other.status_code == 200
+    assert search_other.json()[0]["participant_id"] == other_id
+    assert search_other.json()[0]["invite_state"] == "ANOTHER_ACTIVE_TEAM"
+    assert search_other.json()[0]["can_invite"] is False
+
+    _login(http, member_email)
+    assert http.patch(f"/api/v1/me/teams/{team_id}", json={"name": "Unauthorized"}).status_code == 404
+    assert http.delete(f"/api/v1/me/teams/{team_id}/leave").status_code == 204
+    assert http.get("/api/v1/me/teams").json() == []
+    assert http.post("/api/v1/me/teams", json={"name": "Member New Team"}).status_code == 201
+
+    _login(http, leader_email)
+    deactivated = http.delete(f"/api/v1/me/teams/{team_id}")
+    assert deactivated.status_code == 200 and deactivated.json()["active"] is False
+    assert http.get("/api/v1/me/teams").json() == []
+    assert http.post("/api/v1/me/teams", json={"name": "Replacement Team"}).status_code == 201
+    historical_member = client.collection("team_members").document(f"{team_id}:{leader_id}").get()
+    assert historical_member.exists and historical_member.to_dict()["active"] is False
+
+
+def test_active_team_selection_event_roster_and_team_pricing(team_context):
+    http, client = team_context
+    users = [_create_user(http, f"Roster Member {index}") for index in range(1, 5)]
+    leader_email, leader_id = users[0]
+
+    timestamp = datetime.now(UTC)
+    for code, name, minimum, maximum in (
+        ("TEAM-TWO", "Team Two Event", 2, 2),
+        ("TEAM-FOUR", "Team Four Event", 2, 4),
+    ):
+        event = EventDocument(
+            id=uuid4().hex,
+            code=code,
+            name=name,
+            short_label=name,
+            category_id="qa-category",
+            capability=EventCapability.TEAM,
+            min_team_size=minimum,
+            max_team_size=maximum,
+            fee_paise=20_000,
+            registration_open=True,
+            is_active=True,
+            is_published=True,
+            status=EventStatus.OPEN,
+            created_at=timestamp,
+            updated_at=timestamp,
+        )
+        client.collection(Collection.EVENTS.value).document(event.id).set(event.to_firestore())
+
+    _login(http, leader_email)
+    created = http.post("/api/v1/me/teams", json={"name": "Cyber Warriors"})
+    assert created.status_code == 201, created.text
+    team_id = created.json()["id"]
+
+    for invitee_email, invitee_id in users[1:]:
+        invitation = http.post(f"/api/v1/teams/{team_id}/invitations", json={"invitee_user_id": invitee_id})
+        assert invitation.status_code == 201, invitation.text
+        _login(http, invitee_email)
+        accepted = http.post(f"/api/v1/team-invitations/{invitation.json()['id']}/accept")
+        assert accepted.status_code == 200, accepted.text
+        _login(http, leader_email)
+
+    teams = http.get("/api/v1/me/teams")
+    assert teams.status_code == 200, teams.text
+    assert len(teams.json()) == 1
+    assert teams.json()[0]["name"] == "Cyber Warriors"
+    active_member_ids = [member["participant_id"] for member in teams.json()[0]["members"] if member["active"]]
+    assert set(active_member_ids) == {user_id for _, user_id in users}
+    stored_member_ids = {
+        item.to_dict()["participant_user_id"]
+        for item in client.collection(Collection.TEAM_MEMBERS.value).where("team_id", "==", team_id).stream()
+        if item.to_dict().get("active", True)
+    }
+    assert set(active_member_ids) == stored_member_ids
+
+    invalid_size = http.post(
+        "/api/v1/me/registrations",
+        json={"selected_events": [{"event_code": "TEAM-TWO", "participation_type": "TEAM", "team_id": team_id, "roster_participant_ids": [leader_id]}]},
+    )
+    assert invalid_size.status_code == 422, invalid_size.text
+
+    registered_two = http.post(
+        "/api/v1/me/registrations",
+        json={"selected_events": [{"event_code": "TEAM-TWO", "participation_type": "TEAM", "team_id": team_id, "roster_participant_ids": active_member_ids[:2]}]},
+    )
+    assert registered_two.status_code == 201, registered_two.text
+    payload_two = registered_two.json()
+    assert payload_two["payment"]["amount_paise"] == 40_000
+    assert payload_two["participations"][0]["event_name"] == "Team Two Event"
+    assert payload_two["participations"][0]["team_name"] == "Cyber Warriors"
+    assert payload_two["participations"][0]["roster_count"] == 2
+
+    registered_four = http.post(
+        "/api/v1/me/registrations",
+        json={"selected_events": [{"event_code": "TEAM-FOUR", "participation_type": "TEAM", "team_id": team_id, "roster_participant_ids": active_member_ids[:4]}]},
+    )
+    assert registered_four.status_code == 201, registered_four.text
+    payload_four = registered_four.json()
+    assert payload_four["payment"]["amount_paise"] == 80_000
+    assert payload_four["participations"][0]["event_name"] == "Team Four Event"
+    assert payload_four["participations"][0]["team_name"] == "Cyber Warriors"
+    assert payload_four["participations"][0]["roster_count"] == 4

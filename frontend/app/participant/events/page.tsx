@@ -22,6 +22,15 @@ export default function ParticipantEventsPage() {
       .catch((error) => { setMessage(error instanceof Error ? error.message : "Unable to load the event catalogue."); setState("error"); });
   }, []);
 
+  function initialRoster(event: EventItem, team: Team): string[] {
+    const activeMembers = team.members.filter((member) => member.active);
+    if (!event.max_team_size || activeMembers.length <= event.max_team_size) return activeMembers.map((member) => member.participant_id);
+    const currentMember = activeMembers.find((member) => member.is_current_user);
+    const limited = activeMembers.slice(0, event.max_team_size);
+    if (currentMember && !limited.some((member) => member.participant_id === currentMember.participant_id)) limited[limited.length - 1] = currentMember;
+    return limited.map((member) => member.participant_id);
+  }
+
   function toggle(event: EventItem) {
     setSelected((current) => {
       const next = { ...current };
@@ -38,6 +47,20 @@ export default function ParticipantEventsPage() {
     if (selections.some((selection) => selection.participation_type === "TEAM" && !selection.team_id)) {
       setMessage("Select a team for each team event before continuing.");
       return;
+    }
+    for (const selection of selections) {
+      if (selection.participation_type !== "TEAM") continue;
+      const event = events.find((candidate) => candidate.code === selection.event_code);
+      const team = teams.find((candidate) => candidate.id === selection.team_id);
+      const roster = selection.roster_participant_ids ?? [];
+      if (!event || !team || roster.length < (event.min_team_size ?? 1) || roster.length > (event.max_team_size ?? roster.length)) {
+        setMessage(`Choose between ${event?.min_team_size ?? 1} and ${event?.max_team_size ?? "the allowed"} active members for ${event?.name ?? "this team event"}.`);
+        return;
+      }
+      if (!team.members.some((member) => member.active && member.is_current_user && roster.includes(member.participant_id))) {
+        setMessage("Your event roster must include you.");
+        return;
+      }
     }
     setSaving(true);
     try {
@@ -70,16 +93,18 @@ export default function ParticipantEventsPage() {
           </label>
           {selection?.participation_type === "TEAM" ? <label>Team<select value={selection.team_id ?? ""} onChange={(change) => {
             const team = teams.find((candidate) => candidate.id === change.target.value);
-            setSelected((current) => ({ ...current, [event.code]: { ...selection, team_id: change.target.value || undefined, roster_participant_ids: team?.members.filter((member) => member.active).map((member) => member.participant_id) } }));
+            setSelected((current) => ({ ...current, [event.code]: { ...selection, team_id: change.target.value || undefined, roster_participant_ids: team ? initialRoster(event, team) : undefined } }));
           }}>
             <option value="">Select a team</option>
-            {teams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+            {teams.map((team) => <option value={team.id} key={team.id}>{team.name} ({team.members.filter((member) => member.active).length} member{team.members.filter((member) => member.active).length === 1 ? "" : "s"})</option>)}
           </select></label> : null}
           {selection?.participation_type === "TEAM" && selection.team_id && (() => {
             const team = teams.find((candidate) => candidate.id === selection.team_id);
             if (!team) return null;
             const roster = selection.roster_participant_ids ?? team.members.filter((member) => member.active).map((member) => member.participant_id);
-            return <fieldset><legend>Event roster ({roster.length} selected)</legend>{team.members.filter((member) => member.active).map((member) => <label key={member.participant_id}><input type="checkbox" checked={roster.includes(member.participant_id)} onChange={(change) => setSelected((current) => ({ ...current, [event.code]: { ...selection, roster_participant_ids: change.target.checked ? [...roster, member.participant_id] : roster.filter((id) => id !== member.participant_id) } }))} />{member.display_name ?? member.participant_id}</label>)}</fieldset>;
+            const minimum = event.min_team_size ?? 1;
+            const maximum = event.max_team_size ?? Number.MAX_SAFE_INTEGER;
+            return <fieldset><legend>Selected team: {team.name} · Event roster ({roster.length} selected)</legend><p className="detail-muted">Choose {minimum}–{event.max_team_size ?? "the allowed number"} active members for this event.</p>{team.members.filter((member) => member.active).map((member) => <label key={member.participant_id}><input type="checkbox" checked={roster.includes(member.participant_id)} disabled={roster.includes(member.participant_id) ? roster.length <= minimum || member.is_current_user : roster.length >= maximum} onChange={(change) => setSelected((current) => ({ ...current, [event.code]: { ...selection, roster_participant_ids: change.target.checked ? [...roster, member.participant_id] : roster.filter((id) => id !== member.participant_id) } }))} />{member.display_name ?? "Participant"}{member.is_current_user ? " (you)" : ""}</label>)}</fieldset>;
           })()}
           <Link href={`/participant/events/${event.code}`}>View event</Link>
         </article>;

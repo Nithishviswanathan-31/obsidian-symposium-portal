@@ -23,8 +23,12 @@ def err(e):
     if isinstance(e,RegistrationNotFound): return HTTPException(404,"Resource not found")
     return HTTPException(422,str(e))
 def team_response(service,t,user_id):
+    def member_response(member):
+        participant=service.participants.get_by_id(member.participant_user_id)
+        user=service._user_summary(member.participant_user_id)
+        return TeamMemberResponse(participant_id=member.participant_user_id,active=member.active,display_name=user["full_name"],email=user["email"],college=participant.college if participant else None,department=participant.department if participant else None,course=participant.course if participant else None,student_id=participant.student_id if participant else None,is_current_user=member.participant_user_id==user_id)
     owner=service._user_summary(t.owner_user_id)
-    return TeamResponse(id=t.id,name=t.name,owner_user_id=t.owner_user_id,owner_name=owner["full_name"],is_owner=t.owner_user_id==user_id,active=t.active,members=[TeamMemberResponse(participant_id=m.participant_user_id,active=m.active,display_name=service._user_summary(m.participant_user_id)["full_name"],email=service._user_summary(m.participant_user_id)["email"]) for m in service.team_members(t.id)],created_at=t.created_at,updated_at=t.updated_at,version=t.version)
+    return TeamResponse(id=t.id,name=t.name,owner_user_id=t.owner_user_id,owner_name=owner["full_name"],is_owner=t.owner_user_id==user_id,active=t.active,members=[member_response(m) for m in service.team_members(t.id)],created_at=t.created_at,updated_at=t.updated_at,version=t.version)
 
 def invitation_response(service, invitation):
     team=service.teams.get_by_id(invitation.team_id)
@@ -41,14 +45,22 @@ def list_teams(user:Annotated[object,Depends(require_participant)],service:Annot
 def get_team(team_id:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try:return team_response(service,service.team(user.user.id,team_id),user.user.id)
     except RegistrationNotFound as e:raise err(e) from None
+@router.patch("/teams/{team_id}",response_model=TeamResponse)
+def update_team(team_id:str,payload:TeamUpdateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
+    try:return team_response(service,service.update_team(user.user.id,team_id,payload.name),user.user.id)
+    except (RegistrationNotFound,RegistrationConflict,RegistrationValidation) as e:raise err(e) from None
+@router.delete("/teams/{team_id}",response_model=TeamResponse)
+def deactivate_team(team_id:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
+    try:return team_response(service,service.deactivate_team(user.user.id,team_id),user.user.id)
+    except (RegistrationNotFound,RegistrationConflict,RegistrationValidation) as e:raise err(e) from None
 @router.post("/teams/{team_id}/members",status_code=204)
 def add_member(team_id:str,payload:TeamMemberInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try: service.add_member(user.user.id,team_id,payload.participant_id)
     except (RegistrationNotFound,RegistrationConflict,RegistrationValidation) as e:raise err(e) from None
 
 @router.get("/team-participants",response_model=list[TeamParticipantResponse])
-def search_team_participants(query:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
-    return service.search_participants(user.user.id,query)
+def search_team_participants(query:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)],team_id:str|None=None):
+    return service.search_participants(user.user.id,query,team_id)
 
 @team_router.post("/teams/{team_id}/invitations",response_model=TeamInvitationResponse,status_code=201)
 def create_invitation(team_id:str,payload:TeamInvitationCreateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
@@ -81,6 +93,10 @@ def reject_invitation(invitation_id:str,user:Annotated[object,Depends(require_pa
 @router.delete("/teams/{team_id}/members/{participant_id}",status_code=204)
 def remove_member(team_id:str,participant_id:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try: service.remove_member(user.user.id,team_id,participant_id)
+    except (RegistrationNotFound,RegistrationValidation) as e:raise err(e) from None
+@router.delete("/teams/{team_id}/leave",status_code=204)
+def leave_team(team_id:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
+    try:service.leave_team(user.user.id,team_id)
     except (RegistrationNotFound,RegistrationValidation) as e:raise err(e) from None
 @router.post("/registrations",response_model=RegistrationResponse,status_code=201)
 def create_registration(payload:RegistrationCreateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
