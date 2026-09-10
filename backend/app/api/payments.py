@@ -10,6 +10,7 @@ from app.services.payments import (
     PaymentError,
     PaymentNotFound,
     PaymentService,
+    PaymentsDisabled,
     ProviderNotConfigured,
     UnconfiguredPaymentProvider,
 )
@@ -24,6 +25,7 @@ def service(request:Request):
         request.app.state.payment_service=item
     return item
 def err(e):
+    if isinstance(e,PaymentsDisabled):return HTTPException(503,str(e))
     if isinstance(e,ProviderNotConfigured):return HTTPException(503,"Payment provider is unavailable")
     if isinstance(e,PaymentConflict):return HTTPException(409,str(e))
     if isinstance(e,PaymentNotFound):return HTTPException(404,"Resource not found")

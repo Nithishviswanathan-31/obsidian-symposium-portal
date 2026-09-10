@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     password_reset_ttl_minutes: int = 30
     password_min_length: int = 12
     auth_rate_limit_per_minute: int = 10
+    payments_enabled: bool = True
     payment_provider: str | None = None
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None
@@ -108,7 +109,7 @@ class Settings(BaseSettings):
     def validate_payment_config(self) -> "Settings":
         if self.payment_provider == "test" and self.app_env != "test":
             raise ValueError("Test payment provider is available only in test environment")
-        if self.payment_provider == "cashfree" and (
+        if self.payments_enabled and self.payment_provider == "cashfree" and (
             not self.cashfree_client_id
             or not self.cashfree_client_secret
             or not self.cashfree_webhook_secret

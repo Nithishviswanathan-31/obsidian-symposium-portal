@@ -20,8 +20,9 @@ class RegistrationNotFound(LookupError): pass
 def calculate_registration_amount_paise(rosters): return CHARGE_PAISE * sum(len(roster) for roster in rosters)
 
 class RegistrationService:
-    def __init__(self, client: Client):
+    def __init__(self, client: Client, payments_enabled: bool = True):
         self.client=client
+        self.payments_enabled=payments_enabled
         self.events=FirestoreRepository(client,Collection.EVENTS,EventDocument)
         self.teams=FirestoreRepository(client,Collection.TEAMS,TeamDocument)
         self.members=FirestoreRepository(client,Collection.TEAM_MEMBERS,TeamMemberDocument)
@@ -281,6 +282,7 @@ class RegistrationService:
             "participant_user_id": reg.participant_user_id,
             "status": reg.status,
             "payment": {"id": payment.id, "amount_paise": payment.amount_paise, "status": payment.status},
+            "payments_enabled": self.payments_enabled,
             "participations": participation_rows,
             "participant_name": user.full_name if user else None,
             "participant_email": user.email if user else None,

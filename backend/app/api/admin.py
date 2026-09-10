@@ -15,6 +15,7 @@ from app.schemas.admin import (
     OnSpotRegistrationResponse,
 )
 from app.schemas.registration import TeamMemberResponse, TeamResponse
+from app.schemas.payments import PaymentAvailabilityResponse
 from app.services.admin import AdminService
 from app.services.auth import AuthService
 from app.services.on_spot import (
@@ -52,6 +53,9 @@ def list_kind(kind):
  return endpoint
 for _kind in ("registrations","participants","teams","payments","attendance","judges","results","certificates"):
  router.add_api_route(f"/{_kind}",list_kind(_kind),methods=["GET"])
+@router.get("/payments/status", response_model=PaymentAvailabilityResponse)
+def payment_status(_:Annotated[object,Depends(require_admin)],request:Request):
+ return PaymentAvailabilityResponse(payments_enabled=request.app.state.database._settings.payments_enabled)
 @router.get("/reports/{kind}.{fmt}")
 def report(kind:str,fmt:str,_:Annotated[object,Depends(require_admin)],s:Annotated[AdminService,Depends(svc)]):
  if kind not in s.models and kind not in s.report_aliases and kind!="final":raise HTTPException(404,"Report not found")

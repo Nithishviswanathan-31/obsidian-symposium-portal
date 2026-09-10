@@ -12,7 +12,9 @@ from app.services.payments import (
     CashfreeProvider,
     PaymentError,
     PaymentService,
+    PaymentsDisabled,
     ProviderNotConfigured,
+    TestPaymentProvider,
 )
 
 
@@ -150,3 +152,20 @@ def test_service_selects_cashfree_provider():
 
     service = PaymentService(FakeFirestore(), settings, provider=provider())
     assert service.provider.name == "cashfree"
+    assert settings.payments_enabled
+
+
+def test_disabled_payments_fail_before_firestore_or_provider_order_creation():
+    settings = Settings(_env_file=None, app_env="test", payments_enabled=False, payment_provider="test")
+    test_provider = TestPaymentProvider()
+
+    class FakeFirestore:
+        def collection(self, _name):
+            return object()
+
+    service = PaymentService(FakeFirestore(), settings, provider=test_provider)
+
+    with pytest.raises(PaymentsDisabled, match="Online payments are temporarily unavailable"):
+        service.create_order("participant_1", "registration_1")
+
+    assert test_provider.orders == {}

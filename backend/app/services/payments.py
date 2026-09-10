@@ -39,6 +39,10 @@ class ProviderNotConfigured(PaymentError):
     pass
 
 
+class PaymentsDisabled(PaymentError):
+    pass
+
+
 class PaymentConflict(PaymentError):
     pass
 
@@ -402,6 +406,8 @@ class PaymentService:
         return f"{self.settings.cors_origins[0].rstrip('/')}/participant/registrations/{registration_id}/payment-result"
 
     def create_order(self, user_id: str, registration_id: str) -> PaymentOrderDocument:
+        if not self.settings.payments_enabled:
+            raise PaymentsDisabled("Online payments are temporarily unavailable. Please try again later.")
         reg = self._ref(Collection.REGISTRATIONS, registration_id).get()
         if not reg.exists or reg.to_dict().get("participant_user_id") != user_id:
             raise PaymentNotFound()

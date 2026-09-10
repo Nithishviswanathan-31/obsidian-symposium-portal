@@ -7,6 +7,7 @@ export type Schedule = { id: string; event_id: string; venue_id: string; venue_n
 
 export const adminDashboard = () => apiRequest<Record<string, number>>("/api/v1/admin/dashboard");
 export const adminRows = (kind: string) => apiRequest<AdminRow[]>(`/api/v1/admin/${kind}`);
+export const adminPaymentStatus = () => apiRequest<{ payments_enabled: boolean }>("/api/v1/admin/payments/status");
 export const adminAttendance = () => apiRequest<AttendanceRecord[]>("/api/v1/admin/attendance");
 export const updateAttendance = (action: "check-in" | "check-out", eventParticipationId: string) =>
   apiRequest<AttendanceRecord>(`/api/v1/admin/attendance/${action}`, { method: "POST", body: JSON.stringify({ event_participation_id: eventParticipationId }) });

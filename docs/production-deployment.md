@@ -26,6 +26,7 @@ origins, `work/jdk21`, and the test payment provider.
 | `JWT_SIGNING_KEY` | JWT signing secret | backend secret manager | yes | yes |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | token validation contract | backend | yes | no |
 | `NEXT_PUBLIC_API_BASE_URL` | FastAPI HTTPS origin | Netlify | yes | no |
+| `PAYMENTS_ENABLED` | online payment-order creation switch; use `false` during maintenance | backend | yes | no |
 | `PAYMENT_PROVIDER` | configured provider identifier; use `cashfree` | backend | optional | no |
 | `CASHFREE_CLIENT_ID` | Cashfree server-side client identifier | backend | when Cashfree is enabled | no |
 | `CASHFREE_CLIENT_SECRET` | Cashfree server-side API credential | backend secret manager | when Cashfree is enabled | yes |
@@ -76,9 +77,32 @@ not in `NEXT_PUBLIC_*` variables.
 
 ## Payments
 
-`PAYMENT_PROVIDER` is **NOT CONFIGURED** until real provider credentials and webhook
-secrets are supplied through the backend host secret manager. Without them, checkout
-fails closed; the API does not report a fake successful payment.
+During temporary maintenance, configure the backend host with:
+
+```text
+PAYMENTS_ENABLED=false
+PAYMENT_PROVIDER=cashfree
+CASHFREE_ENVIRONMENT=sandbox
+```
+
+Registration remains available in this mode, but participant payment-order creation
+fails closed and no provider order or payment-order record is created. Existing
+payment verification and webhook handling remain available for existing records.
+
+When production activation is complete, re-enable online payments with the following
+backend configuration. Keep all credential values in the backend secret manager:
+
+```text
+PAYMENTS_ENABLED=true
+PAYMENT_PROVIDER=cashfree
+CASHFREE_ENVIRONMENT=production
+CASHFREE_CLIENT_ID=<production>
+CASHFREE_CLIENT_SECRET=<production>
+CASHFREE_WEBHOOK_SECRET=<production>
+```
+
+Without valid provider credentials, checkout still fails closed; the API does not
+report a fake successful payment.
 
 ## First Admin
 

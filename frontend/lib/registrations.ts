@@ -25,6 +25,7 @@ export type Registration = {
   year_of_study: number | null;
   semester: number | null;
   status: string;
+  payments_enabled: boolean;
   payment: { id: string; amount_paise: number; status: string };
   participations: { id: string; event_id: string; event_code: string | null; event_name: string | null; participation_type: string; team_id: string | null; team_name: string | null; roster_snapshot: string[]; roster_names: string[]; roster_count: number; status: string }[];
 };

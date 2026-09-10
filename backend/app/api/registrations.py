@@ -16,7 +16,10 @@ router=APIRouter(prefix="/api/v1/me",tags=["participant-registrations"])
 team_router=APIRouter(prefix="/api/v1",tags=["participant-teams"])
 def get_service(request:Request):
     service=getattr(request.app.state,"registration_service",None)
-    if service is None: service=RegistrationService(get_firestore_client(request.app.state.database._settings)); request.app.state.registration_service=service
+    if service is None:
+        settings=request.app.state.database._settings
+        service=RegistrationService(get_firestore_client(settings),payments_enabled=settings.payments_enabled)
+        request.app.state.registration_service=service
     return service
 def err(e):
     if isinstance(e,RegistrationConflict): return HTTPException(409,str(e))

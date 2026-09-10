@@ -43,6 +43,7 @@ class ParticipationResponse(BaseModel):
 class RegistrationResponse(BaseModel):
     id: str; registration_number: str; participant_user_id: str; status: RegistrationStatus
     payment: PaymentSummary; participations: list[ParticipationResponse]
+    payments_enabled: bool = True
     participant_name: str | None = None; participant_email: str | None = None
     college: str | None = None; department: str | None = None; course: str | None = None
     student_id: str | None = None; year_of_study: int | None = None; semester: int | None = None

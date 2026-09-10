@@ -1,7 +1,7 @@
 "use client";
 
-import Script from "next/script";
 import Link from "next/link";
+import Script from "next/script";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
@@ -40,6 +40,8 @@ export default function RegistrationDetail() {
     return <main><h1>Loading registration...</h1></main>;
   }
 
+  const paymentsEnabled = item.payments_enabled !== false;
+
   async function order() {
     setBusy(true);
     setMessage("");
@@ -71,16 +73,17 @@ export default function RegistrationDetail() {
   }
 
   return <main>
-    <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" strategy="afterInteractive" />
+    {paymentsEnabled ? <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" strategy="afterInteractive" /> : null}
     <p className="eyebrow">Registration detail</p>
     <h1>{item.participations.map((participation) => participation.event_name ?? participation.event_code ?? "Event").join(" · ")}</h1>
     <p>Registration No: {item.registration_number}</p>
     <p>Status: {item.status} · Payment: {item.payment.status}</p>
     <p>Participant: {item.participant_name ?? "Participant"}</p>
     {item.college ? <p>College: {item.college}</p> : null}
-    {profile && !profile.contact_phone ? <section className="state-panel" role="alert"><p>Your contact number is required to continue with payment.</p><Link href="/account">Edit Profile</Link></section> : null}
-    {item.status === "DRAFT" && item.payment.status === "PENDING" && !paymentOrder && profile?.contact_phone && <button disabled={busy} onClick={() => void order()}>{busy ? "Creating payment order..." : "Create Payment Order"}</button>}
-    {paymentOrder?.payment_session_id && <section className="state-panel">
+    {!paymentsEnabled ? <section className="state-panel" role="status"><h2>ONLINE PAYMENT TEMPORARILY UNAVAILABLE</h2><p>Registration is available, but online payment is temporarily closed. Please try again later.</p></section> : null}
+    {paymentsEnabled && profile && !profile.contact_phone ? <section className="state-panel" role="alert"><p>Your contact number is required to continue with payment.</p><Link href="/account">Edit Profile</Link></section> : null}
+    {paymentsEnabled && item.status === "DRAFT" && item.payment.status === "PENDING" && !paymentOrder && profile?.contact_phone && <button disabled={busy} onClick={() => void order()}>{busy ? "Creating payment order..." : "Create Payment Order"}</button>}
+    {paymentsEnabled && paymentOrder?.payment_session_id && <section className="state-panel">
       <p>Amount due: ₹{paymentOrder.amount_paise / 100}</p>
       <button disabled={busy} onClick={() => void proceed()}>Proceed to Secure Payment</button>
     </section>}
