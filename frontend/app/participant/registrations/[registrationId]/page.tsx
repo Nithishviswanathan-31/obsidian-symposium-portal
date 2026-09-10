@@ -40,7 +40,8 @@ export default function RegistrationDetail() {
     return <main><h1>Loading registration...</h1></main>;
   }
 
-  const paymentsEnabled = item.payments_enabled !== false;
+  // The backend is authoritative. Unknown or stale responses fail closed.
+  const paymentsEnabled = item.payments_enabled === true;
 
   async function order() {
     setBusy(true);
