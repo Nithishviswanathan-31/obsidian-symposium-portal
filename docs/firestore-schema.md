@@ -1,5 +1,18 @@
 # Initial Firestore schema
 
+## Manual UPI additions (implemented)
+
+| Collection | Purpose |
+| --- | --- |
+| `payment_settings` | Admin-managed `manual_upi` organizer details and exact QR bytes as a validated PNG/JPEG data URI; default QR path `/payment/phonepe-qr.png`. |
+| `payment_proofs` | Private PNG/JPEG bytes, MIME, owner and timestamp; maximum 700 KiB. Only owner/Admin API access. Client Firestore access remains denied. |
+
+Manual payments reuse `payment_orders` (`provider=MANUAL_UPI`) and `payment_obligations`.
+The obligation holds the current `manual_payment_id`; rejected attempts remain in the
+orders collection. Submission and review effects commit atomically. Approved orders
+contain the immutable receipt snapshot, verifier and timestamp. The registration and
+all its event-specific roster participations settle through the shared obligation.
+
 **Phase 1: generic Firestore foundation implemented; business documents and workflows planned.**
 Central collection names, typed mutable document conventions, bounded repositories,
 batch operations and native transaction helpers now exist. No production business

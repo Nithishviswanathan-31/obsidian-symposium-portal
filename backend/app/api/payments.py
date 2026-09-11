@@ -1,16 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.api.auth import require_admin, require_participant
 from app.db.firestore import get_firestore_client
 from app.schemas.payments import *
+from app.services.manual_payments import ManualPaymentService
 from app.services.payments import (
     PaymentConflict,
     PaymentError,
     PaymentNotFound,
-    PaymentService,
     PaymentsDisabled,
+    PaymentService,
     ProviderNotConfigured,
     UnconfiguredPaymentProvider,
 )
@@ -56,3 +57,61 @@ def admin_payments(_:Annotated[object,Depends(require_admin)],svc:Annotated[Paym
 def on_spot(registration_id:str,payload:OnSpotPaymentInput,user:Annotated[object,Depends(require_admin)],svc:Annotated[PaymentService,Depends(service)]):
     try:return svc.on_spot(registration_id,payload.amount_paise,actor_user_id=user.user.id)
     except (PaymentError,PaymentNotFound) as e:raise err(e) from None
+
+
+def manual_service(request: Request):
+    settings = request.app.state.database._settings
+    return ManualPaymentService(get_firestore_client(settings), settings)
+
+
+@router.get("/api/v1/me/registrations/{registration_id}/manual-payment")
+def manual_detail(registration_id: str, user: Annotated[object, Depends(require_participant)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    try: return svc.current(user.user.id, registration_id)
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+@router.post("/api/v1/me/registrations/{registration_id}/manual-payment", status_code=201)
+def manual_submit(registration_id: str, payload: ManualPaymentInput, user: Annotated[object, Depends(require_participant)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    try: return svc.submit(user.user.id, registration_id, payload)
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+def proof_response(proof):
+    return Response(content=proof["bytes"], media_type=proof["mime"], headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline; filename=payment-proof", "Content-Security-Policy": "default-src 'none'; sandbox",
+    })
+
+
+@router.get("/api/v1/me/manual-payments/{payment_id}/proof")
+def participant_proof(payment_id: str, user: Annotated[object, Depends(require_participant)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    try: return proof_response(svc.proof(payment_id, user.user.id))
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+@router.get("/api/v1/admin/manual-payments")
+def manual_reviews(_: Annotated[object, Depends(require_admin)], svc: Annotated[ManualPaymentService, Depends(manual_service)], after: str | None = None):
+    try: return svc.list_reviews(after)
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+@router.post("/api/v1/admin/manual-payments/{payment_id}/review")
+def manual_review(payment_id: str, payload: ManualReviewInput, user: Annotated[object, Depends(require_admin)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    try: return svc.review(payment_id, user.user.id, payload)
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+@router.get("/api/v1/admin/manual-payments/{payment_id}/proof")
+def admin_proof(payment_id: str, user: Annotated[object, Depends(require_admin)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    try: return proof_response(svc.proof(payment_id, user.user.id, is_admin=True))
+    except (PaymentError, PaymentNotFound) as e: raise err(e) from None
+
+
+@router.get("/api/v1/admin/payment-settings")
+def payment_settings(_: Annotated[object, Depends(require_admin)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    return svc.payment_settings()
+
+
+@router.put("/api/v1/admin/payment-settings")
+def update_payment_settings(payload: PaymentSettingsInput, user: Annotated[object, Depends(require_admin)], svc: Annotated[ManualPaymentService, Depends(manual_service)]):
+    return svc.save_settings(payload, user.user.id)

@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { listEvents, type EventItem } from "@/lib/events";
-import { createRegistration, listMyTeams, type Team } from "@/lib/registrations";
+import { createRegistration, quoteRegistration, listMyTeams, type Team } from "@/lib/registrations";
 
 type Selection = { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string; roster_participant_ids?: string[] };
 
 export default function ParticipantEventsPage() {
+  const router = useRouter();
+  const [review, setReview] = useState<{ selections: Selection[]; amount_paise: number } | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [teams, setTeams] = useState<Team[]>([]);
   const [selected, setSelected] = useState<Record<string, Selection>>({});
@@ -64,14 +67,22 @@ export default function ParticipantEventsPage() {
     }
     setSaving(true);
     try {
-      await createRegistration(selections);
-      setMessage("Registration draft created. Payment is still pending.");
-      setSelected({});
+      const quote = await quoteRegistration(selections);
+      setReview({ selections, amount_paise: quote.amount_paise });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Registration could not be created.");
     } finally {
       setSaving(false);
     }
+  }
+
+  async function register() {
+    if (!review) return;
+    setSaving(true);
+    try {
+      const registration = await createRegistration(review.selections);
+      router.push(`/participant/registrations/${registration.id}/payment`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Registration could not be created."); setSaving(false); }
   }
 
   if (state === "loading") return <main><p className="eyebrow">Participant / Events</p><p role="status">Loading the live event catalogue…</p></main>;
@@ -81,7 +92,7 @@ export default function ParticipantEventsPage() {
     <p className="eyebrow">Participant / Events</p>
     <h1>Choose events</h1>
     {message ? <p className="form-note" role="status">{message}</p> : null}
-    <div className="event-grid">
+    <fieldset disabled={saving || review !== null}><legend>Event selection</legend><div className="event-grid">
       {events.map((event) => {
         const selection = selected[event.code];
         return <article className="event-card" key={event.id}>
@@ -109,9 +120,10 @@ export default function ParticipantEventsPage() {
           <Link href={`/participant/events/${event.code}`}>View event</Link>
         </article>;
       })}
-    </div>
+    </div></fieldset>
     {!events.length ? <p className="form-note">No public events are available.</p> : null}
-    <button disabled={saving || !Object.keys(selected).length} onClick={() => void submit()}>{saving ? "Creating draft…" : "Create registration draft"}</button>
+    <button disabled={saving || !Object.keys(selected).length} onClick={() => void submit()}>{saving ? "Please wait…" : "Review selection"}</button>
+    {review ? <section className="state-panel"><h2>Review registration</h2>{review.selections.map((selection) => <p key={selection.event_code}>{events.find((event) => event.code === selection.event_code)?.name} · {selection.participation_type}{selection.team_id ? ` · ${teams.find((team) => team.id === selection.team_id)?.name} · ${selection.roster_participant_ids?.map((id) => teams.find((team) => team.id === selection.team_id)?.members.find((member) => member.participant_id === id)?.display_name).join(", ")}` : ""}</p>)}<p>Amount due: ₹{review.amount_paise / 100}</p><button disabled={saving} onClick={() => void register()}>REGISTER</button><button disabled={saving} onClick={() => setReview(null)}>Edit selection</button></section> : null}
     {events.some((event) => event.capability === "TEAM") && !teams.length ? <p className="form-note">Team events require a team. <Link href="/participant/teams">Create a team first.</Link></p> : null}
   </main>;
 }

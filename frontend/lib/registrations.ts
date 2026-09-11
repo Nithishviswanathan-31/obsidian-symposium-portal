@@ -26,7 +26,7 @@ export type Registration = {
   semester: number | null;
   status: string;
   payments_enabled: boolean;
-  payment: { id: string; amount_paise: number; status: string };
+  payment: { id: string; amount_paise: number; amount_paid_paise: number; status: string };
   participations: { id: string; event_id: string; event_code: string | null; event_name: string | null; participation_type: string; team_id: string | null; team_name: string | null; roster_snapshot: string[]; roster_names: string[]; roster_count: number; status: string }[];
 };
 
@@ -46,6 +46,13 @@ export const acceptTeamInvitation = (invitationId: string) => req<TeamInvitation
 export const rejectTeamInvitation = (invitationId: string) => req<TeamInvitation>(`/api/v1/team-invitations/${invitationId}/reject`, { method: "POST" });
 export type RegistrationSelection = { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string; roster_participant_ids?: string[] };
 export const createRegistration = (selected_events: RegistrationSelection[]) => req<Registration>("/api/v1/me/registrations", { method: "POST", body: JSON.stringify({ selected_events }) });
+export const quoteRegistration = (selected_events: RegistrationSelection[]) => req<{ amount_paise: number }>("/api/v1/me/registrations/quote", { method: "POST", body: JSON.stringify({ selected_events }) });
+export function registrationStatus(item: Registration): string {
+  if (item.payment.status === "PAID") return "CONFIRMED · PAID";
+  if (item.payment.status === "PENDING_VERIFICATION") return "PAYMENT VERIFICATION PENDING";
+  if (item.payment.status === "REJECTED") return "PAYMENT REJECTED";
+  return item.payment.status === "PENDING" ? "PAYMENT PENDING" : item.payment.status.replaceAll("_", " ");
+}
 export const listRegistrations = () => req<Registration[]>("/api/v1/me/registrations");
 export const getRegistration = (id: string) => req<Registration>(`/api/v1/me/registrations/${id}`);
 export type PaymentOrder = { id: string; obligation_id: string; provider: string; provider_order_id: string; payment_session_id: string | null; amount_paise: number; currency: string; status: string };

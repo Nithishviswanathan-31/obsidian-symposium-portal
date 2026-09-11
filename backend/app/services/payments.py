@@ -475,20 +475,7 @@ class PaymentService:
                 return
             if order.amount_paise != obligation_data.get("amount_paise") or amount_paise != obligation_data.get("amount_paise"):
                 raise PaymentError("Payment amount mismatch")
-            timestamp = _now()
-            tx.update(obligation_ref, {
-                "status": PaymentStatus.PAID.value,
-                "amount_paid_paise": obligation_data.get("amount_paise"),
-                "updated_at": timestamp,
-                "version": obligation_data.get("version", 1) + 1,
-            })
-            if registration_snapshot is not None and registration_snapshot.exists:
-                registration_data = registration_snapshot.to_dict()
-                tx.update(registration_ref, {
-                    "status": RegistrationStatus.CONFIRMED.value,
-                    "updated_at": timestamp,
-                    "version": registration_data.get("version", 1) + 1,
-                })
+            self.settle_obligation(tx, obligation_ref, obligation_data, registration_ref, registration_snapshot)
 
         run_transaction(self.client, work)
         self._ref(Collection.PAYMENT_ORDERS, order.id).update({
@@ -497,6 +484,23 @@ class PaymentService:
             "updated_at": _now(),
             "version": order.version + 1,
         })
+
+    @staticmethod
+    def settle_obligation(tx, obligation_ref, obligation_data, registration_ref, registration_snapshot):
+        """Shared full-obligation settlement for gateway, desk and verified UPI."""
+        timestamp = _now()
+        tx.update(obligation_ref, {
+            "status": PaymentStatus.PAID.value,
+            "amount_paid_paise": obligation_data["amount_paise"],
+            "updated_at": timestamp,
+            "version": obligation_data.get("version", 1) + 1,
+        })
+        if registration_snapshot is not None and registration_snapshot.exists:
+            tx.update(registration_ref, {
+                "status": RegistrationStatus.CONFIRMED.value,
+                "updated_at": timestamp,
+                "version": registration_snapshot.to_dict().get("version", 1) + 1,
+            })
 
     def verify(self, user_id: str, registration_id: str, payment_id: str = "", signature: str = ""):
         registration = self._ref(Collection.REGISTRATIONS, registration_id).get()

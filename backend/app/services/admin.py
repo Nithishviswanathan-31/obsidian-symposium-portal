@@ -3,6 +3,7 @@
 import csv
 import html
 import io
+import textwrap
 import zipfile
 
 from app.db.collections import Collection
@@ -132,9 +133,13 @@ class AdminService:
             registration, payment, _, _, _ = self._registration_context(document.registration_id)
             user = self._user(document.participant_user_id)
             contexts = self._participation_rows(document.registration_id)
-            order_snapshot = next(self.client.collection(Collection.PAYMENT_ORDERS.value).where("obligation_id", "==", document.id).limit(1).stream(), None)
+            order_snapshot = (self.client.collection(Collection.PAYMENT_ORDERS.value).document(payment["manual_payment_id"]).get()
+                              if payment.get("manual_payment_id") else next(self.client.collection(Collection.PAYMENT_ORDERS.value).where("obligation_id", "==", document.id).limit(1).stream(), None))
             order = order_snapshot.to_dict() if order_snapshot else {}
             return {
+                "payment_method": str(order.get("provider", "")).upper(), "utr": order.get("utr", ""),
+                "verification_status": order.get("status", ""), "submitted_at": str(order.get("submitted_at", "")),
+                "verified_at": str(order.get("verified_at", "")), "verified_by": self._user(order.get("verified_by")).get("full_name", ""),
                 "participant_name": user.get("full_name", ""), "college": self._doc(Collection.PARTICIPANTS, document.participant_user_id).get("college", ""),
                 "event_name": "; ".join(row["event_name"] for row in contexts), "team_name": "; ".join(dict.fromkeys(row["team_name"] for row in contexts if row["team_name"])),
                 "registration_number": registration.get("registration_number", ""), "payment_provider": order.get("provider", "ON_SPOT" if str(document.id).startswith("onspot:") else ""),
@@ -210,15 +215,34 @@ class AdminService:
         rows = self._export_rows(kind); fields = list(rows[0]) if rows else ["Message"]; sheet = io.StringIO(); sheet.write('<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>')
         for row in [fields] + [[str(item.get(field, "")) for field in fields] for item in rows]: sheet.write("<row>" + "".join(f'<c t="inlineStr"><is><t>{html.escape(value)}</t></is></c>' for value in row) + "</row>")
         sheet.write("</sheetData></worksheet>"); buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive: archive.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'); archive.writestr("xl/worksheets/sheet1.xml", sheet.getvalue())
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("[Content_Types].xml", '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>')
+            archive.writestr("_rels/.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')
+            archive.writestr("xl/workbook.xml", '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Payments" sheetId="1" r:id="rId1"/></sheets></workbook>')
+            archive.writestr("xl/_rels/workbook.xml.rels", '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>')
+            archive.writestr("xl/worksheets/sheet1.xml", sheet.getvalue())
         return buffer.getvalue()
 
     def pdf_bytes(self, kind):
-        rows = self._export_rows(kind); fields = list(rows[0]) if rows else ["Message"]; lines = ["OBSIDIAN REPORT - " + kind.upper(), " | ".join(fields)]; lines.extend(" | ".join(str(row.get(field, "")) for field in fields) for row in rows); lines = lines[:55]; content_lines = ["BT", "/F1 8 Tf", "36 760 Td"]
-        for index, line in enumerate(lines):
-            safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")[:180]
-            if index: content_lines.append("0 -13 Td")
-            content_lines.append(f"({safe}) Tj")
-        content = ("\n".join(content_lines) + "\nET").encode("latin-1", "replace"); objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>", b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>", b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream"]; output = io.BytesIO(b"%PDF-1.4\n"); offsets = [0]
+        rows = self._export_rows(kind)
+        lines = ["OBSIDIAN REPORT - " + kind.upper(), ""]
+        for row in rows:
+            for key, value in row.items():
+                lines.extend(textwrap.wrap(f"{key}: {value}", width=100) or [""])
+            lines.append("")
+        if not rows: lines.append("No records")
+        pages = [lines[index:index + 52] for index in range(0, len(lines), 52)]
+        kids = " ".join(f"{4 + index * 2} 0 R" for index in range(len(pages)))
+        objects = [b"<< /Type /Catalog /Pages 2 0 R >>", f"<< /Type /Pages /Kids [{kids}] /Count {len(pages)} >>".encode(), b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+        for index, page in enumerate(pages):
+            content_lines = ["BT", "/F1 9 Tf", "36 760 Td"]
+            for line_number, line in enumerate(page):
+                safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+                if line_number: content_lines.append("0 -13 Td")
+                content_lines.append(f"({safe}) Tj")
+            content = ("\n".join(content_lines) + "\nET").encode("latin-1", "replace")
+            objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {5 + index * 2} 0 R >>".encode())
+            objects.append(b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream")
+        output = io.BytesIO(); output.write(b"%PDF-1.4\n"); offsets = [0]
         for number, object_data in enumerate(objects, 1): offsets.append(output.tell()); output.write(f"{number} 0 obj\n".encode() + object_data + b"\nendobj\n")
         xref = output.tell(); output.write(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()); output.write(b"".join(f"{offset:010d} 00000 n \n".encode() for offset in offsets[1:])); output.write(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()); return output.getvalue()

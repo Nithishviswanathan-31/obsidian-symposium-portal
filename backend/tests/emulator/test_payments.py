@@ -60,7 +60,7 @@ def test_cashfree_adapter_settlement_and_webhook_idempotency():
     client.collection("payment_obligations").document("obligation_emulator").set({"registration_id":"registration_emulator","participant_user_id":"participant_emulator","amount_paise":20000,"status":"PENDING","amount_paid_paise":0,"currency":"INR","created_at":now,"updated_at":now,"version":1,"schema_version":1})
     client.collection("registrations").document("registration_emulator").set({"participant_user_id":"participant_emulator","payment_obligation_id":"obligation_emulator","status":"DRAFT","created_at":now,"updated_at":now,"version":1,"schema_version":1})
     provider=CashfreeProvider("key","secret","sandbox", "webhook", client=FakeCashfreeClient())
-    service=PaymentService(client,settings,provider)
+    service=PaymentService(client,settings.model_copy(update={"payments_enabled": True}),provider)
     order=service.create_order("participant_emulator","registration_emulator")
     assert order.amount_paise==20000 and order.provider_order_id=="obligation_emulator"
     repeated_order=service.create_order("participant_emulator","registration_emulator")

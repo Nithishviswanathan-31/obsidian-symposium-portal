@@ -1,12 +1,14 @@
+from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import Field, StrictBool, StrictInt
 
 from app.models.document import MutableDocument
 
 
-class RegistrationStatus(StrEnum): DRAFT="DRAFT"; CONFIRMED="CONFIRMED"
-class PaymentStatus(StrEnum): PENDING="PENDING"; PAID="PAID"; FAILED="FAILED"; CANCELLED="CANCELLED"; REFUNDED="REFUNDED"
+class RegistrationStatus(StrEnum): DRAFT="DRAFT"; PENDING_PAYMENT="PENDING_PAYMENT"; CONFIRMED="CONFIRMED"
+class PaymentStatus(StrEnum): PENDING="PENDING"; PENDING_VERIFICATION="PENDING_VERIFICATION"; REJECTED="REJECTED"; PAID="PAID"; FAILED="FAILED"; CANCELLED="CANCELLED"; REFUNDED="REFUNDED"
 class ParticipationType(StrEnum): INDIVIDUAL="INDIVIDUAL"; TEAM="TEAM"
 class ParticipationStatus(StrEnum): ACTIVE="ACTIVE"; CANCELLED="CANCELLED"
 
@@ -33,7 +35,7 @@ class RegistrationDocument(MutableDocument):
     registration_number: str
     participant_user_id: str
     source: str = "ONLINE"
-    status: RegistrationStatus = RegistrationStatus.DRAFT
+    status: RegistrationStatus = RegistrationStatus.PENDING_PAYMENT
     payment_obligation_id: str
 
 class EventParticipationDocument(MutableDocument):
@@ -46,6 +48,7 @@ class EventParticipationDocument(MutableDocument):
     status: ParticipationStatus = ParticipationStatus.ACTIVE
 
 class PaymentObligationDocument(MutableDocument):
+    manual_payment_id: str | None = None
     registration_id: str
     participant_user_id: str
     amount_paise: StrictInt = Field(ge=0)
@@ -53,7 +56,7 @@ class PaymentObligationDocument(MutableDocument):
     amount_paid_paise: StrictInt = Field(default=0, ge=0)
     currency: str = "INR"
 
-class PaymentOrderStatus(StrEnum): CREATED="CREATED"; PAYMENT_PENDING="PAYMENT_PENDING"; PAID="PAID"; FAILED="FAILED"; CANCELLED="CANCELLED"
+class PaymentOrderStatus(StrEnum): CREATED="CREATED"; PAYMENT_PENDING="PAYMENT_PENDING"; PENDING_VERIFICATION="PENDING_VERIFICATION"; REJECTED="REJECTED"; PAID="PAID"; FAILED="FAILED"; CANCELLED="CANCELLED"
 class PaymentOrderDocument(MutableDocument):
     obligation_id: str
     participant_user_id: str
@@ -64,3 +67,11 @@ class PaymentOrderDocument(MutableDocument):
     currency: str = "INR"
     status: PaymentOrderStatus = PaymentOrderStatus.CREATED
     provider_payment_id: str | None = None
+    registration_id: str | None = None
+    utr: str | None = None
+    proof_id: str | None = None
+    submitted_at: datetime | None = None
+    verified_at: datetime | None = None
+    verified_by: str | None = None
+    rejection_reason: str | None = None
+    receipt: dict[str, Any] | None = None

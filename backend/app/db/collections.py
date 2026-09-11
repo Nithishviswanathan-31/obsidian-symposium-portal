@@ -17,6 +17,8 @@ class Collection(StrEnum):
     EVENT_PARTICIPATIONS = "event_participations"
     PAYMENT_OBLIGATIONS = "payment_obligations"
     PAYMENT_ORDERS = "payment_orders"
+    PAYMENT_SETTINGS = "payment_settings"
+    PAYMENT_PROOFS = "payment_proofs"
     ATTENDANCE = "attendance"
     JUDGES = "judges"
     JUDGE_ASSIGNMENTS = "judge_assignments"

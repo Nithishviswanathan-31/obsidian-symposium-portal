@@ -101,12 +101,17 @@ def remove_member(team_id:str,participant_id:str,user:Annotated[object,Depends(r
 def leave_team(team_id:str,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try:service.leave_team(user.user.id,team_id)
     except (RegistrationNotFound,RegistrationValidation) as e:raise err(e) from None
+@router.post("/registrations/quote")
+def quote_registration(payload:RegistrationCreateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
+    try: return service.create_registration(user.user.id,payload.selected_events,quote=True)
+    except (RegistrationConflict,RegistrationValidation,RegistrationNotFound) as e: raise err(e) from None
+
 @router.post("/registrations",response_model=RegistrationResponse,status_code=201)
 def create_registration(payload:RegistrationCreateInput,user:Annotated[object,Depends(require_participant)],service:Annotated[RegistrationService,Depends(get_service)]):
     try:
         r=service.create_registration(user.user.id,payload.selected_events); reg,pay,parts=service.get_registration(user.user.id,r.id)
         return RegistrationResponse.model_validate(service.response_data(user.user.id, reg, pay, parts))
-    except (RegistrationConflict,RegistrationValidation) as e: raise err(e) from None
+    except (RegistrationConflict,RegistrationValidation,RegistrationNotFound) as e: raise err(e) from None
 def response(service,user_id,r):
     reg,pay,parts=service.get_registration(user_id,r.id)
     return RegistrationResponse.model_validate(service.response_data(user_id, reg, pay, parts))

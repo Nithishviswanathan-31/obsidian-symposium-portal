@@ -11,8 +11,8 @@ from app.core.config import Settings
 from app.services.payments import (
     CashfreeProvider,
     PaymentError,
-    PaymentService,
     PaymentsDisabled,
+    PaymentService,
     ProviderNotConfigured,
     TestPaymentProvider,
 )
@@ -65,7 +65,7 @@ def test_missing_cashfree_credentials_fail_closed():
     with pytest.raises(ProviderNotConfigured):
         CashfreeProvider(None, "secret", "sandbox", "webhook")
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, payment_provider="cashfree", cashfree_client_id="client")
+        Settings(_env_file=None, payments_enabled=True, payment_provider="cashfree", cashfree_client_id="client")
     with pytest.raises(ProviderNotConfigured):
         PaymentService(object(), Settings(_env_file=None))
 
@@ -152,7 +152,7 @@ def test_service_selects_cashfree_provider():
 
     service = PaymentService(FakeFirestore(), settings, provider=provider())
     assert service.provider.name == "cashfree"
-    assert settings.payments_enabled
+    assert not settings.payments_enabled
 
 
 def test_disabled_payments_fail_before_firestore_or_provider_order_creation():

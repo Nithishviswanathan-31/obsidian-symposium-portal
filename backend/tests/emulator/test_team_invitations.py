@@ -210,6 +210,8 @@ def test_active_team_selection_event_roster_and_team_pricing(team_context):
     assert len(teams.json()) == 1
     assert teams.json()[0]["name"] == "Cyber Warriors"
     active_member_ids = [member["participant_id"] for member in teams.json()[0]["members"] if member["active"]]
+    # Firestore document order is not join order; event rosters must include the leader.
+    active_member_ids = [leader_id] + [member_id for member_id in active_member_ids if member_id != leader_id]
     assert set(active_member_ids) == {user_id for _, user_id in users}
     stored_member_ids = {
         item.to_dict()["participant_user_id"]

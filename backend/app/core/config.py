@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     password_reset_ttl_minutes: int = 30
     password_min_length: int = 12
     auth_rate_limit_per_minute: int = 10
-    payments_enabled: bool = True
+    payments_enabled: bool = False
+    manual_payment_enabled: bool = True
     payment_provider: str | None = None
     cashfree_client_id: str | None = None
     cashfree_client_secret: str | None = None

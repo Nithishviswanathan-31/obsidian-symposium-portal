@@ -35,7 +35,7 @@ class TeamInvitationCreateInput(BaseModel): invitee_user_id: str = Field(min_len
 class TeamInvitationResponse(BaseModel):
     id: str; team_id: str; team_name: str; inviter_user_id: str; inviter_name: str
     invitee_user_id: str; status: TeamInvitationStatus; created_at: datetime; updated_at: datetime; version: int
-class PaymentSummary(BaseModel): id: str; amount_paise: int; status: PaymentStatus
+class PaymentSummary(BaseModel): id: str; amount_paise: int; amount_paid_paise: int = 0; status: PaymentStatus
 class ParticipationResponse(BaseModel):
     id: str; event_id: str; event_code: str | None = None; event_name: str | None = None
     participation_type: ParticipationType; team_id: str|None; team_name: str | None = None

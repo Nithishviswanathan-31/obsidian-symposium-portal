@@ -221,7 +221,8 @@ class RegistrationService:
             tx.delete(claim_ref)
         run_transaction(self.client,work)
         return self.invitations.get_by_id(invitation.id)
-    def create_registration(self,user_id,selected,source="ONLINE"):
+    def create_registration(self,user_id,selected,source="ONLINE",quote=False):
+        if not selected: raise RegistrationValidation("Select at least one event")
         if len({s.event_code.strip().upper() for s in selected})!=len(selected): raise RegistrationConflict("Duplicate event selection")
         resolved=[]; roster=[]
         for s in selected:
@@ -233,6 +234,7 @@ class RegistrationService:
             else:
                 if s.participation_type.value!="TEAM" or not s.team_id: raise RegistrationValidation("Team event requires a team")
                 team=self.team(user_id,s.team_id); members=list(self.team_members(team.id)); ids=[m.participant_user_id for m in members if m.active]
+                if team.owner_user_id != user_id: raise RegistrationValidation("Only the team leader may register and pay for the event roster")
                 if user_id not in ids: raise RegistrationValidation("Participant must belong to the team")
                 snapshot=ids if s.roster_participant_ids is None else s.roster_participant_ids
                 if len(snapshot)!=len(set(snapshot)) or any(participant_id not in ids for participant_id in snapshot) or user_id not in snapshot: raise RegistrationValidation("Event roster must contain active team members")
@@ -240,13 +242,28 @@ class RegistrationService:
                 team_id=team.id
             resolved.append((event,s.participation_type,team_id,snapshot)); roster.extend(snapshot)
         if source not in {"ONLINE", "ON_SPOT"}: raise RegistrationValidation("Unsupported registration source")
+        if quote: return {"amount_paise": calculate_registration_amount_paise([snapshot for _,_,_,snapshot in resolved])}
         t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=calculate_registration_amount_paise([snapshot for _,_,_,snapshot in resolved]),created_at=t,updated_at=t)
-        refs=[self._claim(f"{user_id}:{e.id}") for e,_,_,_ in resolved]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
+        claims=[(self._claim(f"{member_id}:{e.id}"),member_id,e.id) for e,_,_,members in resolved for member_id in members]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
         def work(tx):
-            for ref in refs:
+            for ref,_,_ in claims:
                 snapshot = next(tx.get(ref), None)
                 if snapshot is not None and snapshot.exists: raise RegistrationConflict("Participant is already registered for an event")
-            for (event,ptype,team_id,snapshot),claim in zip(resolved,refs): tx.create(claim,{"participant_user_id":user_id,"event_id":event.id,"registration_id":reg_id,"created_at":t})
+            for event,ptype,team_id,members in resolved:
+                current=next(tx.get(self._ref(Collection.EVENTS,event.id))).to_dict()
+                if not current.get("registration_open") or not current.get("is_active") or not current.get("is_published") or current.get("status") != "OPEN": raise RegistrationValidation("Event is not available for registration")
+                if current.get("capability") != ptype.value: raise RegistrationValidation("Event participation rules have changed")
+                if team_id:
+                    team_data=next(tx.get(self._ref(Collection.TEAMS,team_id))).to_dict()
+                    active_ids={member.to_dict()["participant_user_id"] for member in tx.get(self.client.collection(Collection.TEAM_MEMBERS.value).where("team_id","==",team_id)) if member.to_dict().get("active")}
+                    if not team_data.get("active") or team_data.get("owner_user_id") != user_id or not set(members).issubset(active_ids): raise RegistrationValidation("Team or selected members are no longer active")
+                    if len(members)<current.get("min_team_size",1) or len(members)>current.get("max_team_size",100): raise RegistrationValidation("Event roster size is no longer valid")
+                existing=list(tx.get(self.client.collection(Collection.EVENT_PARTICIPATIONS.value).where("event_id","==",event.id)))
+                if any(set(part.to_dict().get("roster_snapshot",[])).intersection(members) for part in existing if part.to_dict().get("status") == "ACTIVE"): raise RegistrationConflict("A selected participant is already registered for this event")
+                occupied=sum(len(part.to_dict().get("roster_snapshot",[])) for part in existing if part.to_dict().get("status") == "ACTIVE")
+                if current.get("capacity") is not None and occupied+len(members)>current["capacity"]: raise RegistrationConflict("Event capacity has been reached")
+            for ref,member_id,event_id in claims: tx.create(ref,{"participant_user_id":member_id,"event_id":event_id,"registration_id":reg_id,"created_at":t})
+            for event,_,_,_ in resolved: tx.update(self._ref(Collection.EVENTS,event.id),{"updated_at":t})
             tx.create(reg_ref,reg.to_firestore()); tx.create(pay_ref,payment.to_firestore())
             for event,ptype,team_id,snapshot in resolved:
                 p=EventParticipationDocument(id=uuid4().hex,registration_id=reg_id,participant_user_id=user_id,event_id=event.id,participation_type=ptype,team_id=team_id,roster_snapshot=snapshot,created_at=t,updated_at=t)
@@ -280,8 +297,8 @@ class RegistrationService:
             "id": reg.id,
             "registration_number": reg.registration_number,
             "participant_user_id": reg.participant_user_id,
-            "status": reg.status,
-            "payment": {"id": payment.id, "amount_paise": payment.amount_paise, "status": payment.status},
+            "status": RegistrationStatus.PENDING_PAYMENT if reg.status == RegistrationStatus.DRAFT else reg.status,
+            "payment": {"id": payment.id, "amount_paise": payment.amount_paise, "amount_paid_paise": payment.amount_paid_paise, "status": payment.status},
             "payments_enabled": self.payments_enabled,
             "participations": participation_rows,
             "participant_name": user.full_name if user else None,
