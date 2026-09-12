@@ -92,13 +92,13 @@ Fields below are the initial document contracts in addition to common metadata.
 | `users` | U | `email_normalized`, `password_hash`, `role` (PARTICIPANT/JUDGE/ADMIN), `active`, `token_version`; private, no public serialization |
 | `participants` | user ID | `user_id`, `display_name`, `college_id`, `department`, `year`, `contact_phone?`; self and ADMIN |
 | `colleges` | U | `name`, `name_sort`, `active`; referenced by participants |
-| `events` | immutable event code | `code`, `name`, `short_label`, `category_id`, `capability` (INDIVIDUAL/TEAM), `min_team_size?`, `max_team_size?`, `fee_paise=20000`, `currency=INR`, `capacity`, `reserved_count`, `confirmed_count`, `waitlist_enabled`, `waitlist_capacity`, `waitlist_count`, `next_waitlist_sequence`, `registration_open`, `active`, `published`, `status` (DRAFT/SCHEDULED/LIVE/COMPLETED/ARCHIVED), `description`, `mechanics`, `rules`, `restrictions`, `criteria_version?`, `result_revision?`, `sort_order`; ADMIN edits |
+| `events` | immutable event code | `code`, `name`, `short_label`, `category_id`, `capability` (INDIVIDUAL/TEAM), `min_team_size?`, `max_team_size?`, `fee_paise=15000`, `currency=INR`, `capacity`, `reserved_count`, `confirmed_count`, `waitlist_enabled`, `waitlist_capacity`, `waitlist_count`, `next_waitlist_sequence`, `registration_open`, `active`, `published`, `status` (DRAFT/SCHEDULED/LIVE/COMPLETED/ARCHIVED), `description`, `mechanics`, `rules`, `restrictions`, `criteria_version?`, `result_revision?`, `sort_order`; ADMIN edits |
 | `event_categories` | immutable category code | `name`, `short_label`, `sort_order`, `active` |
 | `teams` | U | `owner_participant_id`, `event_id`, `name`, `member_count`, `roster_version`, `status` (FORMING/LOCKED); event-specific, owner manages before lock |
 | `team_members` | H(team ID, participant ID) | `team_id`, `participant_id`, `role` (OWNER/MEMBER), `joined_at`, `consent_at`; only validated, consenting participants count |
 | `team_invitations` | U | `team_id`, `inviter_user_id`, `invitee_user_id`, `status` (PENDING/ACCEPTED/REJECTED); invitee accepts or rejects, and pending invitations do not count as membership |
 | `registrations` | U; request replay resolved by uniqueness claim | `participant_id` (payer/owner), `status` (DRAFT/CONFIRMED), bounded `participation_ids`, `payment_obligation_id?`, `confirmed_at?`; one checkout may contain several event entries |
-| `event_participations` | H(event ID, subject type, subject ID) | `event_id`, `registration_id`, `owner_participant_id`, `subject_type` (INDIVIDUAL/TEAM), `participant_id?`, `team_id?`, bounded `member_participant_ids`, `roster_version?`, `entry_label_snapshot`, `state` (WAITLISTED/RESERVED/CONFIRMED/RELEASED), `waitlist_sequence?`, `hold_expires_at?`, `fee_paise=20000`, `currency=INR`; exactly one subject reference |
+| `event_participations` | H(event ID, subject type, subject ID) | `event_id`, `registration_id`, `owner_participant_id`, `subject_type` (INDIVIDUAL/TEAM), `participant_id?`, `team_id?`, bounded `member_participant_ids`, `roster_version?`, `entry_label_snapshot`, `state` (WAITLISTED/RESERVED/CONFIRMED/RELEASED), `waitlist_sequence?`, `hold_expires_at?`, `fee_paise=15000`, `currency=INR`; exactly one subject reference |
 | `payment_obligations` | H(registration ID, revision) | `registration_id`, `participant_id`, bounded `participation_ids`, `amount_paise`, `currency=INR`, `state` (OPEN/SETTLED/EXPIRED/REVIEW_REQUIRED), `settled_order_id?`, `settled_at?`; immutable amount snapshot from server |
 | `payment_orders` | U; request key resolved by uniqueness claim | `obligation_id`, `participant_id`, `provider`, `provider_order_id?`, `provider_payment_id?`, `amount_paise`, `currency`, `status` (CREATING/CREATED/VERIFIED/FAILED/REVIEW_REQUIRED), `idempotency_key_hash`, `verified_at?`; provider IDs have uniqueness claims |
 | `attendance` | H(scope, event ID or SYMPOSIUM, participant ID) | `scope` (EVENT/SYMPOSIUM), `event_id?`, `participant_id`, `participation_id?`, `checked_in_at`, `checked_out_at?`, `checked_in_by`, `checked_out_by?`; ADMIN mutation, one attendance record per scope/person |
@@ -296,7 +296,7 @@ Phase 4 adds `registrations`, `event_participations`, `teams`, `team_members`, a
 `payment_obligations`. `registration_claims` uses a deterministic hash of participant
 and event IDs for transactional duplicate protection. Team membership IDs are stable
 `team_id:participant_id` keys. Participation records preserve a roster snapshot at
-registration time. Payment obligations aggregate 20,000 paise per selected event and
+registration time. Payment obligations aggregate 15,000 paise per selected event and
 remain `PENDING`; registration status remains `DRAFT` until a later settlement phase.
 
 Phase 5 adds payment-order documents and uses `payment_webhook_events` for webhook

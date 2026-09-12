@@ -48,7 +48,7 @@ match this run. It never stops unrelated Java processes.
 | BYTE & KNIGHT | Individual registration without any team; team supplied rejected; malformed event/admin capability change cannot introduce team requirement |
 | Teams | Owner/consent validation; min/max boundaries; ineligible member; owner included; roster modification races with registration lock |
 | Capacity/waitlist | Last-slot concurrency; no oversell; FIFO promotion; expired holds released once; waitlist is uncharged; late settlement reconciled |
-| Payments | Client fee tampering; exact 20000 paise per entry; aggregate/currency enforcement; wrong order/owner; forged signature; unknown provider; uncertain timeout |
+| Payments | Client fee tampering; default 15000 paise per entry; aggregate/currency enforcement; wrong order/owner; forged signature; unknown provider; uncertain timeout |
 | Payment idempotency | Duplicate/out-of-order webhooks; browser callback/webhook race; one payment cannot settle two obligations; no double capacity increments |
 | Authentication | Hash verification; expiry/issuer/audience/algorithm checks; refresh rotation/replay; logout revocation; single-use reset expiry; no account enumeration or secret response fields |
 | Judge assignment | Unassigned event denied; scoped participant denied; inactive judge denied; assignment revocation during submission; assigned roster listing bounded |
@@ -93,7 +93,7 @@ require the Firestore emulator and are never replaced by mocks.
 
 Phase 4 coverage adds participant ownership isolation, individual/team eligibility,
 duplicate and concurrent registration claims, team membership uniqueness, roster
-snapshots, registration history/detail, aggregate 20,000-paise obligations, and
+snapshots, registration history/detail, aggregate 15,000-paise obligations, and
 non-confirmation before payment settlement.
 
 Phase 5 checks cover fixed integer-paise pricing, ownership, provider-unconfigured

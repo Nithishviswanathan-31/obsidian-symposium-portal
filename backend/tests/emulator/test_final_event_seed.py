@@ -24,7 +24,7 @@ def test_final_event_seed_is_idempotent_and_scoped():
     assert set(first.values()) <= {"CREATED", "UPDATED"}
     assert set(second.values()) == {"UPDATED"}, (first, second)
     events = [service.events.get_one_by_field("code", code) for code in TARGET_CODES]
-    assert all(event is not None and event.fee_paise == 20000 for event in events)
+    assert all(event is not None and event.fee_paise == 15000 for event in events)
     byte_knight = service.events.get_one_by_field("code", "BYTE-KNIGHT")
     eagle_eye = service.events.get_one_by_field("code", "EAGLE-EYE")
     assert byte_knight and byte_knight.capability == EventCapability.INDIVIDUAL and byte_knight.min_team_size == 1 and byte_knight.max_team_size == 1

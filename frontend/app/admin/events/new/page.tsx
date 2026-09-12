@@ -20,14 +20,14 @@ export default function NewEventPage() {
     finally { setSaving(false); }
   }
 
-  return <main><p className="eyebrow">Admin / Events</p><h1>Create event</h1><p className="form-note">Configure the event details that the public View Event page will display. The application enforces the official ₹200 fee.</p><form className="auth-form" onSubmit={submit}>
+  return <main><p className="eyebrow">Admin / Events</p><h1>Create event</h1><p className="form-note">Configure the event details that the public View Event page will display. The standard fee is ₹150 per selected participant.</p><form className="auth-form" onSubmit={submit}>
     <label>Code<input name="code" required placeholder="BYTE-KNIGHT" /></label>
     <label>Name<input name="name" required /></label>
     <label>Short label<input name="short_label" required /></label>
     <label>Category<select name="category_id" required defaultValue=""><option value="" disabled>Select a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
     <label>Capability<select name="capability" defaultValue="INDIVIDUAL"><option>INDIVIDUAL</option><option>TEAM</option></select></label>
-    <label>Fee (paise)<input value="20000" readOnly aria-describedby="fee-note" /></label>
-    <span id="fee-note" className="form-note">Server-authoritative: ₹200 = 20,000 paise.</span>
+    <label>Fee (paise)<input name="fee_paise" type="number" min="0" step="1" required defaultValue="15000" aria-describedby="fee-note" /></label>
+    <span id="fee-note" className="form-note">Server-authoritative: ₹150 = 15,000 paise.</span>
     <label>Description<textarea name="description" rows={4} /></label>
     <label>Eligibility<textarea name="eligibility" rows={4} /></label>
     <label>Environment<textarea name="environment" rows={3} /></label>

@@ -182,7 +182,7 @@ def test_active_team_selection_event_roster_and_team_pricing(team_context):
             capability=EventCapability.TEAM,
             min_team_size=minimum,
             max_team_size=maximum,
-            fee_paise=20_000,
+            fee_paise=15_000,
             registration_open=True,
             is_active=True,
             is_published=True,
@@ -232,7 +232,7 @@ def test_active_team_selection_event_roster_and_team_pricing(team_context):
     )
     assert registered_two.status_code == 201, registered_two.text
     payload_two = registered_two.json()
-    assert payload_two["payment"]["amount_paise"] == 40_000
+    assert payload_two["payment"]["amount_paise"] == 30_000
     assert payload_two["participations"][0]["event_name"] == "Team Two Event"
     assert payload_two["participations"][0]["team_name"] == "Cyber Warriors"
     assert payload_two["participations"][0]["roster_count"] == 2
@@ -243,7 +243,7 @@ def test_active_team_selection_event_roster_and_team_pricing(team_context):
     )
     assert registered_four.status_code == 201, registered_four.text
     payload_four = registered_four.json()
-    assert payload_four["payment"]["amount_paise"] == 80_000
+    assert payload_four["payment"]["amount_paise"] == 60_000
     assert payload_four["participations"][0]["event_name"] == "Team Four Event"
     assert payload_four["participations"][0]["team_name"] == "Cyber Warriors"
     assert payload_four["participations"][0]["roster_count"] == 4

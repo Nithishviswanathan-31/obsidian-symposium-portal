@@ -6,7 +6,7 @@ verification code and checkout components remain available for a future delibera
 gateway activation; participant routes currently render only the manual flow.
 
 Registration validates events, capacity, leader ownership and selected active team
-members, prices each selected member at ₹200 per event, and atomically creates
+members, prices each selected member at ₹150 per event, and atomically creates
 registration, participations, duplicate claims and the shared obligation. The review
 quote is read-only; REGISTER recalculates and validates before committing.
 

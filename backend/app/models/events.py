@@ -5,6 +5,7 @@ from typing import Annotated
 
 from pydantic import Field, StrictBool, StrictInt, field_validator, model_validator
 
+from app.core.pricing import EVENT_FEE_PAISE
 from app.models.document import MutableDocument
 
 
@@ -38,7 +39,7 @@ class EventDocument(MutableDocument):
     capability: EventCapability
     min_team_size: Annotated[StrictInt, Field(ge=1)] | None = None
     max_team_size: Annotated[StrictInt, Field(ge=1)] | None = None
-    fee_paise: Annotated[StrictInt, Field(ge=0)] = 20000
+    fee_paise: Annotated[StrictInt, Field(ge=0)] = EVENT_FEE_PAISE
     capacity: Annotated[StrictInt, Field(ge=1)] | None = None
     waitlist_enabled: StrictBool = False
     registration_open: StrictBool = False
@@ -61,7 +62,6 @@ class EventDocument(MutableDocument):
 
     @model_validator(mode="after")
     def validate_event(self) -> "EventDocument":
-        if self.fee_paise != 20000: raise ValueError("Event fee must be 20000 paise")
         if self.capability == EventCapability.INDIVIDUAL:
             if (self.min_team_size is None) != (self.max_team_size is None):
                 raise ValueError("Individual events require matching team bounds")

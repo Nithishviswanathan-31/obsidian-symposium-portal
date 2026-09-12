@@ -97,7 +97,7 @@ authenticate, extract principals or enforce policy. No fake authenticated user e
 
 Every future Admin action requires ADMIN. Participants require ownership and judges
 require current assignments. PUBLIC is unauthenticated. The public catalogue will be
-live from Firestore via FastAPI. The server fee remains 20,000 paise, and BYTE_KNIGHT
+live from Firestore via FastAPI. The server fee remains 15,000 paise, and BYTE_KNIGHT
 must remain INDIVIDUAL.
 
 ## Historical Phase 1 scope
@@ -144,7 +144,7 @@ participant dashboards and production deployment remain outside this phase.
 Categories, events, venues and schedules are typed Firestore documents. Public catalogue,
 detail and published schedule routes read live Firestore data. Admin routes require ADMIN
 authorization server-side. Deterministic claims protect normalized names and event codes;
-pricing is fixed at 20,000 paise and BYTE-KNIGHT is always individual. The explicit,
+default pricing is 15,000 paise and BYTE-KNIGHT is always individual. The explicit,
 idempotent `scripts/seed_phase3.py` reference seed never runs at startup.
 
 ## Phase 4 registration foundation — IMPLEMENTED

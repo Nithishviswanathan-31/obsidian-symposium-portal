@@ -29,7 +29,7 @@ def event_context():
 def test_admin_event_visibility_and_pricing(event_context):
     client,http=event_context
     cat=http.post("/api/v1/admin/event-categories",json={"name":"Programming"}); assert cat.status_code==201
-    event={"code":"BYTE-KNIGHT","name":"Byte & Knight","short_label":"Byte","category_id":cat.json()["id"],"capability":"INDIVIDUAL","fee_paise":20000,"status":"OPEN","is_active":True,"is_published":True,"registration_open":True}
+    event={"code":"BYTE-KNIGHT","name":"Byte & Knight","short_label":"Byte","category_id":cat.json()["id"],"capability":"INDIVIDUAL","fee_paise":15000,"status":"OPEN","is_active":True,"is_published":True,"registration_open":True}
     created=http.post("/api/v1/admin/events",json=event); assert created.status_code==201,created.text
     assert http.get("/api/v1/public/events").status_code==200
     assert http.get("/api/v1/public/events/byte-knight").json()["code"]=="BYTE-KNIGHT"

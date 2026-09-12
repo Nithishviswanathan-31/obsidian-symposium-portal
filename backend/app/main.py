@@ -1,7 +1,9 @@
 """Application composition. Firestore access is lazy; no business services."""
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.api.admin import router as admin_router
 from app.api.attendance import router as attendance_router
@@ -28,6 +30,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.app_env == "production" else "/openapi.json",
     )
+    @application.exception_handler(RequestValidationError)
+    async def validation_error(request, exc):
+        # Pydantic input/context may contain request passwords. Return locations
+        # and validation messages only, never the rejected request values.
+        return JSONResponse(status_code=422, content={"detail": [
+            {"type": error["type"], "loc": error["loc"], "msg": error["msg"]}
+            for error in exc.errors()
+        ]})
+
     application.state.database = FirestoreDatabase(settings)
     application.add_middleware(
         CORSMiddleware,

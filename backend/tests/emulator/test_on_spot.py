@@ -53,7 +53,7 @@ def test_admin_on_spot_registration_lifecycle_and_scope(on_spot_context):
             "short_label": "Chess",
             "category_id": category.json()["id"],
             "capability": "INDIVIDUAL",
-            "fee_paise": 20000,
+            "fee_paise": 15000,
             "status": "OPEN",
             "is_active": True,
             "is_published": True,
@@ -91,7 +91,7 @@ def test_admin_on_spot_registration_lifecycle_and_scope(on_spot_context):
     )
     assert registration.status_code == 201, registration.text
     body = registration.json()
-    assert body["receipt"]["amount_paise"] == 20000
+    assert body["receipt"]["amount_paise"] == 15000
     assert body["receipt"]["payment_status"] == "PAID"
     assert body["registration"]["status"] == "CONFIRMED"
     assert body["registration"]["participations"][0]["participation_type"] == "INDIVIDUAL"
@@ -126,7 +126,7 @@ def test_admin_on_spot_registration_lifecycle_and_scope(on_spot_context):
             "capability": "TEAM",
             "min_team_size": 2,
             "max_team_size": 4,
-            "fee_paise": 20000,
+            "fee_paise": 15000,
             "status": "OPEN",
             "is_active": True,
             "is_published": True,

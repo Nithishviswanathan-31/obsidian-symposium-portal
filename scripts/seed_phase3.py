@@ -34,7 +34,7 @@ def _validate_existing_event(event, category_id: str) -> None:
         "capability": EventCapability.INDIVIDUAL,
         "min_team_size": None,
         "max_team_size": None,
-        "fee_paise": 20_000,
+        "fee_paise": 15_000,
         "waitlist_enabled": False,
         "registration_open": True,
         "is_active": True,
@@ -73,7 +73,7 @@ def main() -> None:
             "is_active": True,
             "is_published": True,
             "registration_open": True,
-            "fee_paise": 20_000,
+            "fee_paise": 15_000,
         }
         try:
             event = service.create_event(payload)

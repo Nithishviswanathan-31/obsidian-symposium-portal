@@ -79,7 +79,7 @@ def test_submission_review_and_security(context, mode):
     client, settings, registrations, manual = context
     uid, reg, selected, _ = seed(context, multiple=True)
     assert reg.status.value == "PENDING_PAYMENT"
-    assert registrations.payments.get_by_id(reg.payment_obligation_id).amount_paise == 60000
+    assert registrations.payments.get_by_id(reg.payment_obligation_id).amount_paise == 45000
     payload = ManualPaymentInput(utr="UTR123" if mode != "screenshot" else None, screenshot=screenshot() if mode != "utr" else None)
     with pytest.raises(PaymentNotFound): manual.submit("other", reg.id, payload)
     submitted = manual.submit(uid, reg.id, payload)
@@ -99,7 +99,7 @@ def test_submission_review_and_security(context, mode):
     row = next(row for row in manual.list_reviews() if row["id"] == key)
     assert [event["event_name"] for event in row["events"]] == [event["event_name"] for event in manual.context._participation_rows(reg.id)]
     assert {event["event_name"] for event in row["events"]} == {"Byte & Knight", "AdZap", "CipherTalk"}
-    assert row["college"] == "Test College" and row["student_id"] == "REG-123" and row["amount_due_paise"] == 60000
+    assert row["college"] == "Test College" and row["student_id"] == "REG-123" and row["amount_due_paise"] == 45000
     approve = ManualReviewInput(action="APPROVE")
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda _: manual.review(key, "admin", approve), range(2)))
@@ -108,7 +108,7 @@ def test_submission_review_and_security(context, mode):
     assert paid.amount_paid_paise == paid.amount_paise and paid.status.value == "PAID"
     assert registrations.registrations.get_by_id(reg.id).status.value == "CONFIRMED"
     receipt = results[0]["receipt"]
-    assert receipt["amount_paise"] == 60000 and len(receipt["events"]) == 3
+    assert receipt["amount_paise"] == 45000 and len(receipt["events"]) == 3
     assert receipt["registration_number"] == reg.registration_number and receipt["payment_method"] == "Manual UPI"
     assert client.collection("audit_logs").document(f"{key}:APPROVED").get().exists
     assert client.collection("notifications").document(f"{key}:APPROVED").get().exists
@@ -141,22 +141,26 @@ def test_reject_resubmit_and_concurrent_submit(context):
     manual.review(new["id"], "admin", ManualReviewInput(action="APPROVE"))
 
 
-@pytest.mark.parametrize("members", [2, 3, 4])
+@pytest.mark.parametrize("members", [1, 2, 3, 4])
 def test_team_roster_amount_and_settlement(context, members):
     _, _, registrations, manual = context
     uid, reg, selected, roster = seed(context, members=members)
-    assert registrations.payments.get_by_id(reg.payment_obligation_id).amount_paise == members * 20000
+    assert registrations.payments.get_by_id(reg.payment_obligation_id).amount_paise == members * 15000
     parts = registrations._detail(uid, reg)[2]
     assert parts[0].roster_snapshot == roster[:members]
     key = manual.submit(uid, reg.id, ManualPaymentInput(utr="TEAM123"))["payment"]["id"]
     row = next(row for row in manual.list_reviews() if row["id"] == key)
-    assert row["events"][0]["team_name"] == "Cyber Warriors"
+    assert row["events"][0]["team_name"] == ("Cyber Warriors" if members > 1 else "")
     assert row["events"][0]["selected_member_count"] == members
     paid = manual.review(key, "admin", ManualReviewInput(action="APPROVE"))
     assert paid["receipt"]["events"][0]["selected_member_count"] == members
+    assert paid["receipt"]["amount_paise"] == members * 15000
+    assert row["amount_paise"] == row["amount_due_paise"] == members * 15000
+    assert manual.current(uid, reg.id)["payment"]["amount_paise"] == members * 15000
     assert registrations.registrations.get_by_id(reg.id).status.value == "CONFIRMED"
-    with pytest.raises(RegistrationValidation, match="leader"):
-        registrations.create_registration(roster[1], selected)
+    if members > 1:
+        with pytest.raises(RegistrationValidation, match="leader"):
+            registrations.create_registration(roster[1], selected)
 
 
 def test_capacity(context):
@@ -196,3 +200,24 @@ def test_http_rbac_and_untrusted_fields(context):
         settings_body["instructions"] = "Fixture instructions"
         assert http.put("/api/v1/admin/payment-settings", json=settings_body).status_code == 200
         assert http.get("/api/v1/admin/payment-settings").json()["instructions"] == "Fixture instructions"
+
+
+def test_historical_obligation_receipt_report_unchanged_after_fee_edit(context):
+    from app.services.admin import AdminService
+    client, _, registrations, manual = context
+    uid, reg, selected, _ = seed(context)
+    # Explicit legacy obligation simulates a pre-change registration.
+    client.collection("payment_obligations").document(reg.payment_obligation_id).update({"amount_paise": 20000})
+    part = registrations._detail(uid, reg)[2][0]
+    client.collection("events").document(part.event_id).update({"fee_paise": 15000})
+    assert registrations.create_registration(uuid4().hex, selected, quote=True)["amount_paise"] == 15000
+    order = manual.submit(uid, reg.id, ManualPaymentInput(utr="HISTORICAL123"))["payment"]
+    assert order["amount_paise"] == 20000
+    result = manual.review(order["id"], "admin", ManualReviewInput(action="APPROVE"))
+    assert result["receipt"]["amount_paise"] == 20000
+    payment = registrations.payments.get_by_id(reg.payment_obligation_id)
+    before = payment.model_dump()
+    client.collection("events").document(part.event_id).update({"fee_paise": 17500})
+    assert registrations.payments.get_by_id(payment.id).model_dump() == before
+    assert manual.current(uid, reg.id)["payment"]["receipt"]["amount_paise"] == 20000
+    assert AdminService(client).row("registrations", reg)["amount_paid_paise"] == 20000

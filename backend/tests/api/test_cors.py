@@ -1,10 +1,12 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
 
 
-def test_credentialed_profile_patch_preflight_is_allowed_for_production_origin():
+@pytest.mark.parametrize("path", ["/api/v1/auth/participant", "/api/v1/admin/events/event-id"])
+def test_credentialed_profile_patch_preflight_is_allowed_for_production_origin(path):
     origin = "https://obsidian-symposium-portal.netlify.app"
     settings = Settings(
         _env_file=None,
@@ -15,7 +17,7 @@ def test_credentialed_profile_patch_preflight_is_allowed_for_production_origin()
     )
     with TestClient(create_app(settings)) as client:
         response = client.options(
-            "/api/v1/auth/participant",
+            path,
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "PATCH",

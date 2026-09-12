@@ -1,12 +1,14 @@
 """One-time, interactive production Admin bootstrap.
 
 This command is intentionally separate from the HTTP API. It can create only
-the first ADMIN account, uses the existing AuthService password hasher, and
-refuses to run when any ADMIN account already exists.
+the first ADMIN account by default. --additional requires an existing ADMIN
+login. Both modes use the existing AuthService password hasher and email claims.
 """
 
+import argparse
+import warnings
 from datetime import UTC, datetime
-from getpass import getpass
+from getpass import GetPassWarning, getpass
 from uuid import uuid4
 
 from app.core.config import Settings
@@ -40,10 +42,7 @@ def _prompt_credentials() -> tuple[str, str, str]:
     return email, full_name, password
 
 
-def main() -> None:
-    settings = Settings()
-    _validate_runtime(settings)
-    email, full_name, password = _prompt_credentials()
+def create_admin(settings: Settings, email: str, full_name: str, password: str, *, actor_id: str | None = None) -> str:
     normalized_email = normalize_email(email)
     if not full_name:
         raise SystemExit("Admin full name is required")
@@ -75,8 +74,13 @@ def main() -> None:
             transaction.get(client.collection(Collection.USERS.value).where("role", "==", UserRole.ADMIN.value).limit(1)),
             None,
         )
-        if existing_admin is not None and existing_admin.exists:
-            raise SystemExit("An ADMIN account already exists; bootstrap refused")
+        if actor_id is None:
+            if existing_admin is not None and existing_admin.exists:
+                raise SystemExit("An ADMIN account already exists; bootstrap refused")
+        else:
+            actor = next(transaction.get(client.collection(Collection.USERS.value).document(actor_id)), None)
+            if actor is None or not actor.exists or (actor.to_dict() or {}).get("role") != UserRole.ADMIN.value or not (actor.to_dict() or {}).get("is_active", False):
+                raise SystemExit("An active existing ADMIN is required")
         existing_claim = next(transaction.get(claim_ref), None)
         if existing_claim is not None and existing_claim.exists:
             raise SystemExit("An account with that email already exists; bootstrap refused")
@@ -88,8 +92,8 @@ def main() -> None:
         })
         transaction.create(user_ref, user.to_firestore())
         transaction.create(audit_ref, {
-            "actor_user_id": user_id,
-            "action": "ADMIN_BOOTSTRAP",
+            "actor_user_id": actor_id or user_id,
+            "action": "ADMIN_CREATE" if actor_id else "ADMIN_BOOTSTRAP",
             "entity_type": "user",
             "entity_id": user_id,
             "metadata": {"role": UserRole.ADMIN.value},
@@ -97,8 +101,29 @@ def main() -> None:
         })
 
     run_transaction(client, create_first_admin)
-    print("ADMIN_BOOTSTRAP=CREATED")
-    print(f"ADMIN_EMAIL={email}")
+    return user_id
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--additional", action="store_true", help="Authenticate an existing Admin before creating another")
+    args = parser.parse_args()
+    warnings.simplefilter("error", GetPassWarning)
+    settings = Settings()
+    _validate_runtime(settings)
+    actor_id = None
+    if args.additional:
+        auth = AuthService(get_firestore_client(settings), settings)
+        existing_email = input("Existing Admin email: ").strip()
+        _, token = auth.login(email=existing_email, password=getpass("Existing Admin password: "))
+        actor = auth.authenticate(token)
+        auth.logout(actor)
+        if actor.user.role != UserRole.ADMIN:
+            raise SystemExit("An active existing ADMIN is required")
+        actor_id = actor.user.id
+    email, full_name, password = _prompt_credentials()
+    create_admin(settings, email, full_name, password, actor_id=actor_id)
+    print("ADMIN_ACCOUNT=CREATED")
 
 
 if __name__ == "__main__":

@@ -3,8 +3,8 @@
 (() => {
   const timestamp = "2026-09-11T10:00:00Z";
   const settings = { upi_id: "7904243181-2@ybl", payee_name: "Nithish Viswanathan", payment_mobile: "7904243181", instructions: "Provide a UTR or screenshot after payment.", qr_image: "/payment/phonepe-qr.png", manual_payment_enabled: true };
-  const events = ["Byte & Knight", "AdZap"].map((name, index) => ({ id: `event-${index}`, code: `EVENT-${index}`, name, capability: "INDIVIDUAL", fee_paise: 20000 }));
-  const initial = { id: "fixture-registration", registration_number: "OBS-TEST-0001", participant_name: "Vijay Kumar", college: "Fixture College", status: "PENDING_PAYMENT", payments_enabled: false, payment: { id: "fixture-obligation", status: "PENDING", amount_paise: 40000, amount_paid_paise: 0 }, participations: events.map((event) => ({ id: event.id, event_name: event.name, event_code: event.code, participation_type: "INDIVIDUAL", team_name: null, roster_names: ["Vijay Kumar"], roster_count: 1 })) };
+  const events = ["Byte & Knight", "AdZap"].map((name, index) => ({ id: `event-${index}`, code: `EVENT-${index}`, name, capability: "INDIVIDUAL", fee_paise: 15000 }));
+  const initial = { id: "fixture-registration", registration_number: "OBS-TEST-0001", participant_name: "Vijay Kumar", college: "Fixture College", status: "PENDING_PAYMENT", payments_enabled: false, payment: { id: "fixture-obligation", status: "PENDING", amount_paise: 30000, amount_paid_paise: 0 }, participations: events.map((event) => ({ id: event.id, event_name: event.name, event_code: event.code, participation_type: "INDIVIDUAL", team_name: null, roster_names: ["Vijay Kumar"], roster_count: 1 })) };
   const store = () => JSON.parse(sessionStorage.getItem("manual-ui-fixture") || JSON.stringify({ registration: initial, payment: null }));
   const save = (value) => sessionStorage.setItem("manual-ui-fixture", JSON.stringify(value));
   const original = window.fetch.bind(window);
@@ -19,9 +19,9 @@
     if (path.endsWith("/auth/me")) result = { user: { id: "fixture-user", full_name: "Vijay Kumar", role: sessionStorage.getItem("fixture-role") || "PARTICIPANT", email: "vijay@example.test", is_active: true } };
     else if (path.endsWith("/events")) result = events;
     else if (path.endsWith("/teams")) result = [];
-    else if (path.endsWith("/registrations/quote")) result = { amount_paise: body.selected_events.length * 20000 };
+    else if (path.endsWith("/registrations/quote")) result = { amount_paise: body.selected_events.length * 15000 };
     else if (path.endsWith("/me/registrations")) {
-      if (init?.method === "POST") { state.registration.participations = initial.participations.filter((part) => body.selected_events.some((event) => event.event_code === part.event_code)); state.registration.payment.amount_paise = body.selected_events.length * 20000; save(state); result = state.registration; }
+      if (init?.method === "POST") { state.registration.participations = initial.participations.filter((part) => body.selected_events.some((event) => event.event_code === part.event_code)); state.registration.payment.amount_paise = body.selected_events.length * 15000; save(state); result = state.registration; }
       else result = [state.registration];
     } else if (path.endsWith("/manual-payment")) {
       if (init?.method === "POST") { state.payment = { id: "fixture-payment", provider: "MANUAL_UPI", status: "PENDING_VERIFICATION", amount_paise: state.registration.payment.amount_paise, utr: body.utr, has_screenshot: Boolean(body.screenshot), submitted_at: timestamp, receipt: null }; state.registration.payment.status = "PENDING_VERIFICATION"; save(state); }

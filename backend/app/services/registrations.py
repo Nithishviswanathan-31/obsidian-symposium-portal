@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from google.cloud.firestore_v1 import Client
 
+from app.core.pricing import EVENT_FEE_PAISE as CHARGE_PAISE
 from app.db.collections import Collection, SupportingCollection
 from app.models.auth import ParticipantDocument, UserDocument
 from app.models.events import EventCapability, EventDocument, EventStatus
@@ -12,7 +13,7 @@ from app.repositories.firestore import FirestoreRepository
 from app.repositories.transactions import run_transaction
 from app.services.auth import claim_id
 
-CHARGE_PAISE = 20_000
+
 def now(): return datetime.now(UTC)
 class RegistrationConflict(ValueError): pass
 class RegistrationValidation(ValueError): pass
@@ -242,8 +243,8 @@ class RegistrationService:
                 team_id=team.id
             resolved.append((event,s.participation_type,team_id,snapshot)); roster.extend(snapshot)
         if source not in {"ONLINE", "ON_SPOT"}: raise RegistrationValidation("Unsupported registration source")
-        if quote: return {"amount_paise": calculate_registration_amount_paise([snapshot for _,_,_,snapshot in resolved])}
-        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=calculate_registration_amount_paise([snapshot for _,_,_,snapshot in resolved]),created_at=t,updated_at=t)
+        if quote: return {"amount_paise": sum(event.fee_paise * len(snapshot) for event,_,_,snapshot in resolved)}
+        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=sum(event.fee_paise * len(snapshot) for event,_,_,snapshot in resolved),created_at=t,updated_at=t)
         claims=[(self._claim(f"{member_id}:{e.id}"),member_id,e.id) for e,_,_,members in resolved for member_id in members]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
         def work(tx):
             for ref,_,_ in claims:

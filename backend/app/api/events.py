@@ -8,6 +8,7 @@ from app.schemas.events import (
     CategoryInput,
     CategoryResponse,
     EventInput,
+    EventPatchInput,
     EventResponse,
     ScheduleInput,
     ScheduleResponse,
@@ -72,6 +73,11 @@ def get_event(event_id: str, _: Annotated[object, Depends(require_admin)], servi
 def update_event(event_id: str, payload: EventInput, _: Annotated[object, Depends(require_admin)], service: Annotated[EventService, Depends(get_event_service)]):
     try: return service.update_event(event_id, payload.model_dump())
     except (EventConflictError, EventNotFoundError, EventValidationError) as exc: raise _error(exc) from None
+@admin_router.patch("/events/{event_id}", response_model=EventResponse)
+def patch_event(event_id: str, payload: EventPatchInput, _: Annotated[object, Depends(require_admin)], service: Annotated[EventService, Depends(get_event_service)]):
+    try: return service.update_event(event_id, payload.model_dump(exclude_unset=True))
+    except (EventConflictError, EventNotFoundError, EventValidationError) as exc: raise _error(exc) from None
+
 @admin_router.patch("/events/{event_id}/status", response_model=EventResponse)
 def status_event(event_id: str, payload: StatusInput, _: Annotated[object, Depends(require_admin)], service: Annotated[EventService, Depends(get_event_service)]):
     try: return service.set_event_status(event_id, payload.status)

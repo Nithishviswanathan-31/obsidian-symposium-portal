@@ -5,7 +5,7 @@ from app.services.payments import CHARGE_PAISE, TestPaymentProvider
 
 
 def test_authoritative_charge():
-    assert CHARGE_PAISE == 20000 and CHARGE_PAISE * 2 == 40000 and CHARGE_PAISE * 5 == 100000
+    assert CHARGE_PAISE == 15000 and CHARGE_PAISE * 2 == 30000 and CHARGE_PAISE * 5 == 75000
 
 
 def test_test_provider_signature_and_amount():

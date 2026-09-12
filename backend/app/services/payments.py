@@ -32,7 +32,9 @@ class PaymentError(ValueError):
     pass
 
 
-CHARGE_PAISE = 20_000
+from app.core.pricing import EVENT_FEE_PAISE
+
+CHARGE_PAISE = EVENT_FEE_PAISE
 
 
 class ProviderNotConfigured(PaymentError):

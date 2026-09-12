@@ -50,7 +50,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "CIPHERTALK": {
             "code": "CIPHERTALK", "name": "CipherTalk", "short_label": "Paper",
             "category_id": category_ids["Paper Presentation"], "capability": EventCapability.TEAM,
-            "min_team_size": 1, "max_team_size": 4, "fee_paise": 20000,
+            "min_team_size": 1, "max_team_size": 4, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.",
@@ -80,7 +80,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "OVERTHEWIRE": {
             "code": "OVERTHEWIRE", "name": "OverTheWire", "short_label": "Linux",
             "category_id": category_ids["Cybersecurity Challenge"], "capability": EventCapability.INDIVIDUAL,
-            "min_team_size": 1, "max_team_size": 1, "fee_paise": 20000,
+            "min_team_size": 1, "max_team_size": 1, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "Simulated Linux terminal",
@@ -109,7 +109,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "CYBER-DETECTIVE": {
             "code": "CYBER-DETECTIVE", "name": "Cyber Detective", "short_label": "Investigation",
             "category_id": category_ids["Cyber Investigation"], "capability": EventCapability.TEAM,
-            "min_team_size": 2, "max_team_size": 2, "fee_paise": 20000,
+            "min_team_size": 2, "max_team_size": 2, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "Printed case file",
@@ -137,7 +137,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "HACK-THE-MIND": {
             "code": "HACK-THE-MIND", "name": "Hack the Mind", "short_label": "Quiz",
             "category_id": category_ids["Cyber Quiz Challenge"], "capability": EventCapability.TEAM,
-            "min_team_size": 2, "max_team_size": 2, "fee_paise": 20000,
+            "min_team_size": 2, "max_team_size": 2, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "Live Blooket session",
@@ -160,7 +160,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "BYTE-KNIGHT": {
             "code": "BYTE-KNIGHT", "name": "Byte & Knight", "short_label": "Chess",
             "category_id": category_ids["Chess"], "capability": EventCapability.INDIVIDUAL,
-            "min_team_size": 1, "max_team_size": 1, "fee_paise": 20000,
+            "min_team_size": 1, "max_team_size": 1, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "In-person / over-the-board",
@@ -185,7 +185,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "ADZAP": {
             "code": "ADZAP", "name": "AdZap", "short_label": "Creative",
             "category_id": category_ids["Creative / Non-Technical"], "capability": EventCapability.TEAM,
-            "min_team_size": 2, "max_team_size": 4, "fee_paise": 20000,
+            "min_team_size": 2, "max_team_size": 4, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "Live stage performance",
@@ -221,7 +221,7 @@ def target_events(category_ids: dict[str, str]) -> dict[str, dict[str, Any]]:
         "EAGLE-EYE": {
             "code": "EAGLE-EYE", "name": "Eagle Eye", "short_label": "Observation",
             "category_id": category_ids["Observation Challenge"], "capability": EventCapability.INDIVIDUAL,
-            "min_team_size": 1, "max_team_size": 1, "fee_paise": 20000,
+            "min_team_size": 1, "max_team_size": 1, "fee_paise": 15000,
             "waitlist_enabled": False, "registration_open": True, "is_active": True,
             "is_published": True, "status": EventStatus.OPEN,
             "eligibility": "Open to all college students.", "environment": "Images / cyber-themed pictures / screens",

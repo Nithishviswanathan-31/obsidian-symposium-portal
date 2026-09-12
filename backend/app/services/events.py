@@ -3,8 +3,11 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 from google.cloud.firestore_v1 import Client
+from pydantic import ValidationError
 
+from app.core.pricing import EVENT_FEE_PAISE
 from app.db.collections import Collection, SupportingCollection
+from app.models.document import validate_document_id
 from app.models.events import (
     EventCategoryDocument,
     EventDocument,
@@ -16,7 +19,6 @@ from app.repositories.firestore import FirestoreRepository
 from app.repositories.transactions import run_transaction
 from app.services.auth import claim_id
 
-EVENT_FEE_PAISE = 20_000
 BYTE_KNIGHT_CODE = "BYTE-KNIGHT"
 
 class EventConflictError(ValueError): pass
@@ -57,8 +59,7 @@ class EventService:
         self.client.collection(Collection.EVENT_CATEGORIES.value).document(ident).set(doc.to_firestore()); return doc
 
     def create_event(self, data: dict) -> EventDocument:
-        if data.get("fee_paise", EVENT_FEE_PAISE) != EVENT_FEE_PAISE: raise EventValidationError("Event fee must be 20000 paise")
-        data = {**data, "fee_paise": EVENT_FEE_PAISE, "code": data["code"].strip().upper()}
+        data = {**data, "fee_paise": data.get("fee_paise", EVENT_FEE_PAISE), "code": data["code"].strip().upper()}
         category = self.categories.get_by_id(data["category_id"])
         if category is None or not category.is_active: raise EventValidationError("Active category is required")
         now = _now(); ident = uuid4().hex
@@ -83,32 +84,40 @@ class EventService:
         return target
 
     def update_event(self, event_id: str, data: dict) -> EventDocument:
-        existing = self.get_event(event_id)
-        if existing is None: raise EventNotFoundError()
-        if "fee_paise" in data and data["fee_paise"] != EVENT_FEE_PAISE: raise EventValidationError("Event fee must be 20000 paise")
-        merged = existing.model_dump(); merged.update(data); merged["fee_paise"] = EVENT_FEE_PAISE; merged["updated_at"] = _now(); merged["version"] = existing.version + 1
-        if "code" in merged: merged["code"] = str(merged["code"]).strip().upper()
-        category = self.categories.get_by_id(merged["category_id"])
-        if category is None or not category.is_active: raise EventValidationError("Active category is required")
-        doc = EventDocument.model_validate(merged)
+        try: validate_document_id(event_id)
+        except ValueError: raise EventNotFoundError() from None
         ref = self.client.collection(Collection.EVENTS.value).document(event_id)
-        old_claim = self._claim("event-code", existing.code)
-        new_claim = self._claim("event-code", doc.code)
-        if doc.code == existing.code:
-            ref.set(doc.to_firestore())
-            return doc
 
         def work(tx):
-            snapshot = next(tx.get(new_claim), None)
-            if snapshot is not None and snapshot.exists:
-                target_id = (snapshot.to_dict() or {}).get("target_id")
-                if target_id != event_id: raise EventConflictError("Event code already exists")
-            tx.create(new_claim, {"namespace": "event-code", "normalized_value": doc.code, "target_id": event_id, "created_at": doc.created_at})
-            tx.set(ref, doc.to_firestore())
-            tx.delete(old_claim)
+            snapshot = next(tx.get(ref), None)
+            if snapshot is None or not snapshot.exists: raise EventNotFoundError()
+            existing = EventDocument.from_firestore(snapshot.id, snapshot.to_dict())
+            merged = existing.model_dump()
+            merged.update(data)
+            merged.update(updated_at=_now(), version=existing.version + 1)
+            try:
+                doc = EventDocument.model_validate(merged)
+            except ValidationError:
+                raise EventValidationError("Invalid event fields or team bounds") from None
+            if not doc.category_id or "/" in doc.category_id:
+                raise EventValidationError("Active category is required")
+            category_ref = self.client.collection(Collection.EVENT_CATEGORIES.value).document(doc.category_id)
+            category = next(tx.get(category_ref), None)
+            if category is None or not category.exists or not (category.to_dict() or {}).get("is_active", True):
+                raise EventValidationError("Active category is required")
+            old_claim = self._claim("event-code", existing.code)
+            new_claim = self._claim("event-code", doc.code)
+            if doc.code != existing.code:
+                claim = next(tx.get(new_claim), None)
+                if claim is not None and claim.exists:
+                    raise EventConflictError("Event code already exists")
+                tx.create(new_claim, {"namespace": "event-code", "normalized_value": doc.code, "target_id": event_id, "created_at": doc.created_at})
+                tx.delete(old_claim)
+            stored = doc.to_firestore()
+            tx.update(ref, {key: stored[key] for key in {*data, "updated_at", "version"}})
+            return doc
 
-        run_transaction(self.client, work)
-        return doc
+        return run_transaction(self.client, work)
 
     def set_event_status(self, event_id: str, status: EventStatus) -> EventDocument:
         return self.update_event(event_id, {"status": status, "is_active": status != EventStatus.INACTIVE})
