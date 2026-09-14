@@ -488,19 +488,45 @@ class PaymentService:
         })
 
     @staticmethod
+    def settlement_fields(amount_paise, timestamp):
+        return ({"status": PaymentStatus.PAID, "amount_paid_paise": amount_paise, "updated_at": timestamp},
+                {"status": RegistrationStatus.CONFIRMED, "updated_at": timestamp})
+
+    def settle_new_on_spot(self, tx, registration, obligation, actor_user_id):
+        """Stage desk settlement in the transaction creating the registration."""
+        timestamp = _now()
+        payment_fields, registration_fields = self.settlement_fields(obligation.amount_paise, timestamp)
+        obligation = obligation.model_copy(update={**payment_fields, "version": obligation.version + 1})
+        registration = registration.model_copy(update={**registration_fields, "version": registration.version + 1})
+        order = PaymentOrderDocument(
+            id=f"onspot:{obligation.id}", obligation_id=obligation.id,
+            participant_user_id=obligation.participant_user_id, provider="ON_SPOT",
+            provider_order_id=f"onspot_{obligation.id}",
+            provider_payment_id=f"onspot_payment_{obligation.id}",
+            amount_paise=obligation.amount_paise, currency=obligation.currency,
+            status=PaymentOrderStatus.PAID, created_at=timestamp, updated_at=timestamp,
+        )
+        tx.create(self._ref(Collection.PAYMENT_ORDERS, order.id), order.to_firestore())
+        tx.create(self._ref(Collection.AUDIT_LOGS, f"payment:{order.id}"), {
+            "actor_user_id": actor_user_id, "action": "ON_SPOT_PAYMENT_SETTLE",
+            "entity_type": "payment_obligation", "entity_id": obligation.id,
+            "metadata": {"registration_id": registration.id, "amount_paise": obligation.amount_paise, "provider": "ON_SPOT"},
+            "created_at": timestamp,
+        })
+        return registration, obligation
+
+    @staticmethod
     def settle_obligation(tx, obligation_ref, obligation_data, registration_ref, registration_snapshot):
         """Shared full-obligation settlement for gateway, desk and verified UPI."""
         timestamp = _now()
+        payment_fields, registration_fields = PaymentService.settlement_fields(obligation_data["amount_paise"], timestamp)
         tx.update(obligation_ref, {
-            "status": PaymentStatus.PAID.value,
-            "amount_paid_paise": obligation_data["amount_paise"],
-            "updated_at": timestamp,
+            **payment_fields,
             "version": obligation_data.get("version", 1) + 1,
         })
         if registration_snapshot is not None and registration_snapshot.exists:
             tx.update(registration_ref, {
-                "status": RegistrationStatus.CONFIRMED.value,
-                "updated_at": timestamp,
+                **registration_fields,
                 "version": registration_snapshot.to_dict().get("version", 1) + 1,
             })
 

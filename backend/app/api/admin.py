@@ -5,24 +5,26 @@ from fastapi.responses import Response
 
 from app.api.auth import get_auth_service, require_admin
 from app.api.payments import service as payment_service
+from app.api.registrations import team_response
 from app.db.collections import Collection
 from app.db.firestore import get_firestore_client
 from app.schemas.admin import (
-    AnnouncementInput,
-    OnSpotParticipantCreateInput,
-    OnSpotParticipantResponse,
-    OnSpotRegistrationInput,
-    OnSpotRegistrationResponse,
+ AnnouncementInput,
+ OnSpotParticipantCreateInput,
+ OnSpotParticipantResponse,
+ OnSpotRegistrationInput,
+ OnSpotRegistrationResponse,
 )
-from app.schemas.registration import TeamMemberResponse, TeamResponse
 from app.schemas.payments import PaymentAvailabilityResponse
+from app.schemas.registration import TeamResponse
 from app.services.admin import AdminService
 from app.services.auth import AuthService
 from app.services.on_spot import (
-    OnSpotConflict,
-    OnSpotNotFound,
-    OnSpotService,
-    OnSpotValidation,
+ OnSpotConflict,
+ OnSpotNotFound,
+ OnSpotService,
+ OnSpotUnavailable,
+ OnSpotValidation,
 )
 from app.services.payments import PaymentService
 from app.services.registrations import RegistrationService
@@ -74,6 +76,8 @@ def audit_logs(_:Annotated[object,Depends(require_admin)],request:Request):retur
 
 
 def on_spot_error(error: Exception) -> HTTPException:
+    if isinstance(error, OnSpotUnavailable):
+        return HTTPException(503, str(error))
     if isinstance(error, OnSpotNotFound):
         return HTTPException(404, "Resource not found")
     if isinstance(error, OnSpotConflict):
@@ -111,8 +115,8 @@ def list_on_spot_teams(
 ):
     try:
         teams = service.participant_teams(participant_id)
-        return [TeamResponse(id=team.id, name=team.name, owner_user_id=team.owner_user_id, active=team.active, members=[TeamMemberResponse(participant_id=member.participant_user_id, active=member.active) for member in service.registrations.team_members(team.id)], created_at=team.created_at, updated_at=team.updated_at, version=team.version) for team in teams]
-    except (OnSpotNotFound, OnSpotConflict, OnSpotValidation) as error:
+        return [team_response(service.registrations, team, participant_id) for team in teams]
+    except (OnSpotNotFound, OnSpotConflict, OnSpotValidation, OnSpotUnavailable) as error:
         raise on_spot_error(error) from None
 
 
@@ -123,6 +127,18 @@ def create_on_spot_registration(
     service: Annotated[OnSpotService, Depends(on_spot_svc)],
 ):
     try:
-        return service.create_registration(actor_user_id=user.user.id, participant_id=payload.participant_id, selected_events=payload.selected_events, payment_method=payload.payment_method)
-    except (OnSpotNotFound, OnSpotConflict, OnSpotValidation) as error:
+        return service.submit(payload, user.user.id)
+    except (OnSpotNotFound, OnSpotConflict, OnSpotValidation, OnSpotUnavailable) as error:
+        raise on_spot_error(error) from None
+
+
+@router.post("/on-spot/registrations/quote")
+def quote_on_spot_registration(
+    payload: OnSpotRegistrationInput,
+    user: Annotated[object, Depends(require_admin)],
+    service: Annotated[OnSpotService, Depends(on_spot_svc)],
+):
+    try:
+        return service.submit(payload, user.user.id, quote=True)
+    except (OnSpotNotFound, OnSpotConflict, OnSpotValidation, OnSpotUnavailable) as error:
         raise on_spot_error(error) from None

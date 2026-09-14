@@ -4,23 +4,28 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
+from google.api_core.exceptions import GoogleAPICallError, RetryError
 from google.cloud.firestore_v1 import Client
 
 from app.db.collections import Collection
 from app.models.auth import ParticipantDocument, UserRole
+from app.models.registration import TeamDocument
+from app.repositories.transactions import run_transaction
 from app.schemas.admin import (
     OnSpotParticipantCreateInput,
     OnSpotParticipantResponse,
     OnSpotReceiptResponse,
+    OnSpotRegistrationInput,
     OnSpotRegistrationResponse,
 )
 from app.schemas.registration import (
     RegistrationResponse,
 )
-from app.services.auth import AuthService, DuplicateEmailError
-from app.services.payments import PaymentError, PaymentNotFound, PaymentService
+from app.services.auth import AuthService, DuplicateEmailError, normalize_email
+from app.services.payments import PaymentService
 from app.services.registrations import (
     RegistrationConflict,
+    RegistrationNotFound,
     RegistrationService,
     RegistrationValidation,
 )
@@ -35,6 +40,10 @@ class OnSpotConflict(ValueError):
 
 
 class OnSpotValidation(ValueError):
+    pass
+
+
+class OnSpotUnavailable(RuntimeError):
     pass
 
 
@@ -86,6 +95,7 @@ class OnSpotService:
             course=participant.course,
             year_of_study=participant.year_of_study,
             is_active=participant.is_active,
+            semester=participant.semester,
         )
 
     def search_participants(self, query: str, limit: int = 20) -> list[OnSpotParticipantResponse]:
@@ -159,60 +169,127 @@ class OnSpotService:
 
     def participant_teams(self, participant_id: str):
         self.participant_response(participant_id)
-        return self.registrations.list_teams(participant_id)
+        return tuple(team for team in self.registrations.list_teams(participant_id) if team.owner_user_id == participant_id)
 
-    def create_registration(self, *, actor_user_id: str, participant_id: str, selected_events, payment_method: str) -> OnSpotRegistrationResponse:
-        participant = self.participant_response(participant_id)
-        if payment_method != "MANUAL":
-            raise OnSpotValidation("Only manual payment is supported for on-spot registration")
+    def submit(self, payload: OnSpotRegistrationInput, actor_user_id: str, *, quote=False):
+        """Compose existing services; all domain writes share one native transaction."""
+        accounts = []
+        pending_team = None
+        selected = payload.selected_events
+        leader_id = payload.participant_id
+        if payload.new_team:
+            draft = payload.new_team
+            identities = {}
+            emails = set()
+            existing_ids = set()
+            for member in draft.members:
+                if member.participant_id:
+                    if member.participant_id in existing_ids:
+                        raise OnSpotConflict("Duplicate team member")
+                    existing_ids.add(member.participant_id)
+                    identities[member.key] = member.participant_id
+                else:
+                    details = member.new_participant
+                    email = normalize_email(str(details.email))
+                    if email in emails:
+                        raise OnSpotConflict("Duplicate participant email in team draft")
+                    emails.add(email)
+                    data = details.model_dump(exclude={"password"})
+                    try:
+                        account = self.auth.prepare_participant(**data, password=details.password.get_secret_value())
+                    except ValueError:
+                        raise OnSpotValidation("Participant fields or password do not meet the account requirements") from None
+                    accounts.append(account)
+                    identities[member.key] = account[0].id
+            leader_id = identities[draft.leader_key]
+            timestamp = self._now()
+            team = TeamDocument(id=uuid4().hex, name=draft.name, owner_user_id=leader_id, created_at=timestamp, updated_at=timestamp)
+            pending_team = (team, list(identities.values()))
+            selected = [selected[0].model_copy(update={"team_id": team.id, "roster_participant_ids": [identities[key] for key in draft.roster_keys]})]
+        pending_users = {user.id: user for user, _ in accounts}
+
+        def audit(tx, action, entity_type, entity_id, metadata):
+            tx.create(self.client.collection(Collection.AUDIT_LOGS.value).document(uuid4().hex), {
+                "actor_user_id": actor_user_id, "action": action, "entity_type": entity_type,
+                "entity_id": entity_id, "metadata": metadata, "created_at": self._now(),
+            })
+
+        def work(tx):
+            # API also checks the session/role. Recheck actor state within the write boundary.
+            actor = self.registrations._transaction_data(tx, self.client.collection(Collection.USERS.value).document(actor_user_id))
+            if not actor or actor.get("role") != UserRole.ADMIN.value or not actor.get("is_active"):
+                raise OnSpotValidation("An active admin account is required")
+            for user, _ in accounts:
+                self.auth.validate_prepared_participant(tx, user)
+            if pending_team:
+                self.registrations.validate_new_team(tx, *pending_team, pending_users)
+            registration, payment, parts = self.registrations.prepare_registration(
+                tx, leader_id, selected, "ON_SPOT", pending_team=pending_team, pending_users=pending_users,
+            )
+            if quote:
+                return {"amount_paise": payment.amount_paise}
+            if payload.quoted_amount_paise is not None and payload.quoted_amount_paise != payment.amount_paise:
+                raise OnSpotConflict("The event fee has changed. Review the updated amount before confirming payment.")
+            # No reads below this point. Never invoke account sessions or external payment providers.
+            metadata = {
+                "participant_user_id": leader_id, "source": "ON_SPOT", "payment_method": "MANUAL",
+                "amount_paise": payment.amount_paise, "event_ids": [part.event_id for part in parts],
+                "team_ids": [part.team_id for part in parts if part.team_id],
+                "participant_ids": list(dict.fromkeys(member for part in parts for member in part.roster_snapshot)),
+            }
+            for user, profile in accounts:
+                self.auth.write_prepared_participant(tx, user, profile)
+                audit(tx, "ON_SPOT_PARTICIPANT_CREATE", "participant", user.id, {"registration_id": registration.id, "source": "ON_SPOT"})
+            if pending_team:
+                self.registrations.write_new_team(tx, *pending_team, actor_user_id)
+                audit(tx, "ON_SPOT_TEAM_CREATE", "team", pending_team[0].id, {**metadata, "member_ids": pending_team[1]})
+            registration, payment = self.payments.settle_new_on_spot(tx, registration, payment, actor_user_id)
+            self.registrations.write_registration(tx, registration, payment, parts)
+            audit(tx, "ON_SPOT_REGISTRATION_CREATE", "registration", registration.id, metadata)
+            return registration, payment, parts
+
         try:
-            registration = self.registrations.create_registration(participant_id, selected_events, source="ON_SPOT")
+            result = run_transaction(self.client, work)
+        except DuplicateEmailError:
+            raise OnSpotConflict("An account with this email already exists. Add the existing participant instead.") from None
+        except RegistrationNotFound:
+            raise OnSpotNotFound("Team not found") from None
         except RegistrationConflict as error:
-            raise OnSpotConflict(str(error)) from error
+            raise OnSpotConflict(str(error)) from None
         except RegistrationValidation as error:
-            raise OnSpotValidation(str(error)) from error
-        payment = self.registrations.payments.get_by_id(registration.payment_obligation_id)
-        if payment is None:
-            raise OnSpotValidation("Payment obligation could not be created")
+            raise OnSpotValidation(str(error)) from None
+        except (GoogleAPICallError, RetryError):
+            raise OnSpotUnavailable("Registration could not be completed. No partial registration is committed; check registration history before retrying.") from None
+        except (OnSpotConflict, OnSpotValidation):
+            raise
+        except ValueError as error:
+            # The Firestore SDK wraps exhausted transaction retries in ValueError.
+            if isinstance(error.__cause__, GoogleAPICallError):
+                raise OnSpotUnavailable("Registration is busy. Check registration history, then retry; no partial registration is committed.") from None
+            raise OnSpotValidation("The team roster or participant data is invalid") from None
+        if quote:
+            return result
+        registration, payment, parts = result
         try:
-            settled = self.payments.on_spot(registration.id, payment.amount_paise, actor_user_id=actor_user_id)
-        except (PaymentError, PaymentNotFound) as error:
-            raise OnSpotValidation(str(error)) from error
-        if settled is None:
-            raise OnSpotValidation("Payment settlement could not be verified")
-        refreshed_registration = self.registrations.registrations.get_by_id(registration.id)
-        if refreshed_registration is None:
-            raise OnSpotValidation("Registration could not be reloaded after payment")
-        registration, _, participations = self.registrations._detail(participant_id, refreshed_registration)
-        event_names = []
-        team_names = []
-        selected_member_count = 0
-        for participation in participations:
-            event = self.registrations.events.get_by_id(participation.event_id)
-            if event is not None:
-                event_names.append(event.name)
-            if participation.team_id:
-                team = self.registrations.teams.get_by_id(participation.team_id)
-                if team is not None:
-                    team_names.append(team.name)
-            selected_member_count += len(participation.roster_snapshot)
-        registration_response = RegistrationResponse.model_validate(
-            self.registrations.response_data(participant_id, registration, settled, participations)
-        )
-        self._audit(
-            actor_user_id=actor_user_id,
-            action="ON_SPOT_REGISTRATION_CREATE",
-            entity_type="registration",
-            entity_id=registration.id,
-            metadata={"participant_user_id": participant_id, "amount_paise": settled.amount_paise, "payment_method": payment_method},
-        )
+            return self._registration_response(leader_id, registration, payment, parts)
+        except (GoogleAPICallError, RetryError, OnSpotNotFound):
+            raise OnSpotUnavailable(
+                f"Registration {registration.registration_number} was confirmed, but the receipt could not be loaded. Open registration history before retrying."
+            ) from None
+
+    def _registration_response(self, leader_id, registration, payment, parts):
+        participant = self.participant_response(leader_id)
+        response = RegistrationResponse.model_validate(self.registrations.response_data(leader_id, registration, payment, parts))
         receipt = OnSpotReceiptResponse(
-            registration_number=registration.registration_number,
-            participant_name=participant.full_name,
-            event_names=event_names,
-            team_names=team_names,
-            selected_member_count=selected_member_count,
-            amount_paise=settled.amount_paise,
-            payment_status=settled.status,
+            registration_number=registration.registration_number, participant_name=participant.full_name,
+            event_names=[part.event_name or part.event_id for part in response.participations],
+            team_names=list(dict.fromkeys(part.team_name for part in response.participations if part.team_name)),
+            selected_member_count=sum(len(part.roster_snapshot) for part in parts),
+            amount_paise=payment.amount_paise, payment_status=payment.status,
         )
-        return OnSpotRegistrationResponse(registration=registration_response, participant=participant, receipt=receipt)
+        return OnSpotRegistrationResponse(registration=response, participant=participant, receipt=receipt)
+
+    def create_registration(self, *, actor_user_id, participant_id, selected_events, payment_method):
+        return self.submit(OnSpotRegistrationInput(
+            participant_id=participant_id, selected_events=selected_events, payment_method=payment_method,
+        ), actor_user_id)

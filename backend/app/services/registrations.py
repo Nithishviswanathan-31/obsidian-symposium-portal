@@ -6,7 +6,7 @@ from google.cloud.firestore_v1 import Client
 
 from app.core.pricing import EVENT_FEE_PAISE as CHARGE_PAISE
 from app.db.collections import Collection, SupportingCollection
-from app.models.auth import ParticipantDocument, UserDocument
+from app.models.auth import ParticipantDocument, UserDocument, UserRole
 from app.models.events import EventCapability, EventDocument, EventStatus
 from app.models.registration import *
 from app.repositories.firestore import FirestoreRepository
@@ -222,54 +222,152 @@ class RegistrationService:
             tx.delete(claim_ref)
         run_transaction(self.client,work)
         return self.invitations.get_by_id(invitation.id)
-    def create_registration(self,user_id,selected,source="ONLINE",quote=False):
-        if not selected: raise RegistrationValidation("Select at least one event")
-        if len({s.event_code.strip().upper() for s in selected})!=len(selected): raise RegistrationConflict("Duplicate event selection")
-        resolved=[]; roster=[]
-        for s in selected:
-            event=self.events.get_one_by_field("code",s.event_code.strip().upper())
-            if event is None or not event.is_active or not event.is_published or not event.registration_open or event.status!=EventStatus.OPEN: raise RegistrationValidation("Event is not available for registration")
-            if event.capability==EventCapability.INDIVIDUAL:
-                if s.participation_type.value!="INDIVIDUAL" or s.team_id or s.roster_participant_ids: raise RegistrationValidation("Individual event cannot use a team")
-                snapshot=[user_id]; team_id=None
+    @staticmethod
+    def _transaction_data(tx, ref):
+        snapshot = next(tx.get(ref), None)
+        return snapshot.to_dict() if snapshot is not None and snapshot.exists else None
+
+    def transaction_participant(self, tx, participant_id, pending_users=None):
+        if pending_users and participant_id in pending_users:
+            return pending_users[participant_id].full_name
+        from app.models.document import validate_document_id
+        try:
+            validate_document_id(participant_id)
+        except ValueError:
+            raise RegistrationValidation("Invalid participant") from None
+        user = self._transaction_data(tx, self._ref(Collection.USERS, participant_id))
+        profile = self._transaction_data(tx, self._ref(Collection.PARTICIPANTS, participant_id))
+        if not user or not profile or profile.get("user_id") != participant_id or user.get("role") != UserRole.PARTICIPANT.value or not user.get("is_active") or not profile.get("is_active"):
+            raise RegistrationValidation("Participant is not active or eligible")
+        return user["full_name"]
+
+    def validate_new_team(self, tx, team, member_ids, pending_users):
+        if len(member_ids) != len(set(member_ids)):
+            raise RegistrationConflict("Duplicate team member")
+        if team.owner_user_id not in member_ids:
+            raise RegistrationValidation("The team leader must be a member")
+        for member_id in member_ids:
+            name = self.transaction_participant(tx, member_id, pending_users)
+            claim = self._transaction_data(tx, self._membership_claim(member_id))
+            memberships = tx.get(self.client.collection(Collection.TEAM_MEMBERS.value).where("participant_user_id", "==", member_id))
+            if claim or any(member.to_dict().get("active", True) for member in memberships):
+                raise RegistrationConflict(f"{name} is already an active member of another team.")
+
+    def write_new_team(self, tx, team, member_ids, actor_user_id):
+        tx.create(self._ref(Collection.TEAMS, team.id), team.to_firestore())
+        for member_id in member_ids:
+            member = TeamMemberDocument(
+                id=f"{team.id}:{member_id}", team_id=team.id, participant_user_id=member_id,
+                added_by_user_id=actor_user_id, created_at=team.created_at, updated_at=team.updated_at,
+            )
+            tx.create(self._ref(Collection.TEAM_MEMBERS, member.id), member.to_firestore())
+            tx.create(self._membership_claim(member_id), {
+                "participant_user_id": member_id, "team_id": team.id, "created_at": team.created_at,
+            })
+
+    def prepare_registration(self, tx, user_id, selected, source="ONLINE", *, pending_team=None, pending_users=None):
+        """Read/validate a complete registration before any writes, including current fees."""
+        from app.models.document import validate_document_id
+        if not selected:
+            raise RegistrationValidation("Select at least one event")
+        if source not in {"ONLINE", "ON_SPOT"}:
+            raise RegistrationValidation("Unsupported registration source")
+        if len({item.event_code.strip().upper() for item in selected}) != len(selected):
+            raise RegistrationConflict("Duplicate event selection")
+        resolved = []
+        for selection in selected:
+            matches = list(tx.get(self.client.collection(Collection.EVENTS.value).where("code", "==", selection.event_code.strip().upper()).limit(2)))
+            if len(matches) != 1:
+                raise RegistrationValidation("Event is not available for registration")
+            event = EventDocument.from_firestore(matches[0].id, matches[0].to_dict())
+            if not event.is_active or not event.is_published or not event.registration_open or event.status != EventStatus.OPEN:
+                raise RegistrationValidation("Event is not available for registration")
+            if event.capability.value != selection.participation_type.value:
+                raise RegistrationValidation("Event participation type is invalid")
+            team_id = None
+            if event.capability == EventCapability.INDIVIDUAL:
+                if selection.team_id is not None or selection.roster_participant_ids is not None:
+                    raise RegistrationValidation("Individual event cannot use a team")
+                roster = [user_id]
             else:
-                if s.participation_type.value!="TEAM" or not s.team_id: raise RegistrationValidation("Team event requires a team")
-                team=self.team(user_id,s.team_id); members=list(self.team_members(team.id)); ids=[m.participant_user_id for m in members if m.active]
-                if team.owner_user_id != user_id: raise RegistrationValidation("Only the team leader may register and pay for the event roster")
-                if user_id not in ids: raise RegistrationValidation("Participant must belong to the team")
-                snapshot=ids if s.roster_participant_ids is None else s.roster_participant_ids
-                if len(snapshot)!=len(set(snapshot)) or any(participant_id not in ids for participant_id in snapshot) or user_id not in snapshot: raise RegistrationValidation("Event roster must contain active team members")
-                if event.min_team_size is None or len(snapshot)<event.min_team_size or (event.max_team_size and len(snapshot)>event.max_team_size): raise RegistrationValidation("Team size is outside event bounds")
-                team_id=team.id
-            resolved.append((event,s.participation_type,team_id,snapshot)); roster.extend(snapshot)
-        if source not in {"ONLINE", "ON_SPOT"}: raise RegistrationValidation("Unsupported registration source")
-        if quote: return {"amount_paise": sum(event.fee_paise * len(snapshot) for event,_,_,snapshot in resolved)}
-        t=now(); reg_id=uuid4().hex; payment_id=uuid4().hex; number=f"OBS-{t:%Y%m%d}-{uuid4().hex[:8].upper()}"; reg=RegistrationDocument(id=reg_id,registration_number=number,participant_user_id=user_id,source=source,payment_obligation_id=payment_id,created_at=t,updated_at=t); payment=PaymentObligationDocument(id=payment_id,registration_id=reg_id,participant_user_id=user_id,amount_paise=sum(event.fee_paise * len(snapshot) for event,_,_,snapshot in resolved),created_at=t,updated_at=t)
-        claims=[(self._claim(f"{member_id}:{e.id}"),member_id,e.id) for e,_,_,members in resolved for member_id in members]; reg_ref=self._ref(Collection.REGISTRATIONS,reg_id); pay_ref=self._ref(Collection.PAYMENT_OBLIGATIONS,payment_id)
+                if not selection.team_id:
+                    raise RegistrationValidation("Team event requires a team")
+                try:
+                    validate_document_id(selection.team_id)
+                except ValueError:
+                    raise RegistrationNotFound("Team not found") from None
+                team_id = selection.team_id
+                if pending_team and pending_team[0].id == team_id:
+                    team, active_ids = pending_team
+                else:
+                    team_data = self._transaction_data(tx, self._ref(Collection.TEAMS, team_id))
+                    if not team_data:
+                        raise RegistrationNotFound("Team not found")
+                    team = TeamDocument.from_firestore(team_id, team_data)
+                    active_ids = [member.to_dict()["participant_user_id"] for member in tx.get(
+                        self.client.collection(Collection.TEAM_MEMBERS.value).where("team_id", "==", team_id)
+                    ) if member.to_dict().get("active", True)]
+                if not team.active or team.owner_user_id != user_id or user_id not in active_ids:
+                    raise RegistrationValidation("Only the team leader may register and pay for the event roster")
+                roster = list(active_ids if selection.roster_participant_ids is None else selection.roster_participant_ids)
+                if len(roster) != len(set(roster)):
+                    raise RegistrationConflict("Duplicate team member in event roster")
+                if user_id not in roster or not set(roster).issubset(active_ids):
+                    raise RegistrationValidation("The team roster is invalid; include the leader and active team members")
+                if len(roster) < event.min_team_size:
+                    raise RegistrationValidation(f"This event requires at least {event.min_team_size} members.")
+                if len(roster) > event.max_team_size:
+                    raise RegistrationValidation(f"This event allows a maximum of {event.max_team_size} members.")
+            existing = [part.to_dict() for part in tx.get(self.client.collection(Collection.EVENT_PARTICIPATIONS.value).where("event_id", "==", event.id)) if part.to_dict().get("status") == "ACTIVE"]
+            occupied = sum(len(part.get("roster_snapshot", [])) for part in existing)
+            if event.capacity is not None and occupied + len(roster) > event.capacity:
+                raise RegistrationConflict("Event capacity has been reached")
+            for member_id in roster:
+                name = self.transaction_participant(tx, member_id, pending_users)
+                claim = self._transaction_data(tx, self._claim(f"{member_id}:{event.id}"))
+                if claim or any(member_id in part.get("roster_snapshot", []) for part in existing):
+                    raise RegistrationConflict(f"{name} is already registered for this event.")
+            resolved.append((event, selection.participation_type, team_id, roster))
+        timestamp = now()
+        reg_id, payment_id = uuid4().hex, uuid4().hex
+        registration = RegistrationDocument(
+            id=reg_id, registration_number=f"OBS-{timestamp:%Y%m%d}-{uuid4().hex[:8].upper()}",
+            participant_user_id=user_id, source=source, payment_obligation_id=payment_id,
+            created_at=timestamp, updated_at=timestamp,
+        )
+        payment = PaymentObligationDocument(
+            id=payment_id, registration_id=reg_id, participant_user_id=user_id,
+            amount_paise=sum(event.fee_paise * len(roster) for event, _, _, roster in resolved),
+            created_at=timestamp, updated_at=timestamp,
+        )
+        parts = [EventParticipationDocument(
+            id=uuid4().hex, registration_id=reg_id, participant_user_id=user_id,
+            event_id=event.id, participation_type=kind, team_id=team_id, roster_snapshot=roster,
+            created_at=timestamp, updated_at=timestamp,
+        ) for event, kind, team_id, roster in resolved]
+        return registration, payment, parts
+
+    def write_registration(self, tx, registration, payment, parts):
+        tx.create(self._ref(Collection.REGISTRATIONS, registration.id), registration.to_firestore())
+        tx.create(self._ref(Collection.PAYMENT_OBLIGATIONS, payment.id), payment.to_firestore())
+        for part in parts:
+            for member_id in part.roster_snapshot:
+                tx.create(self._claim(f"{member_id}:{part.event_id}"), {
+                    "participant_user_id": member_id, "event_id": part.event_id,
+                    "registration_id": registration.id, "created_at": registration.created_at,
+                })
+            # Serialize capacity changes with concurrent registrations/event edits.
+            tx.update(self._ref(Collection.EVENTS, part.event_id), {"updated_at": registration.created_at})
+            tx.create(self._ref(Collection.EVENT_PARTICIPATIONS, part.id), part.to_firestore())
+
+    def create_registration(self, user_id, selected, source="ONLINE", quote=False):
         def work(tx):
-            for ref,_,_ in claims:
-                snapshot = next(tx.get(ref), None)
-                if snapshot is not None and snapshot.exists: raise RegistrationConflict("Participant is already registered for an event")
-            for event,ptype,team_id,members in resolved:
-                current=next(tx.get(self._ref(Collection.EVENTS,event.id))).to_dict()
-                if not current.get("registration_open") or not current.get("is_active") or not current.get("is_published") or current.get("status") != "OPEN": raise RegistrationValidation("Event is not available for registration")
-                if current.get("capability") != ptype.value: raise RegistrationValidation("Event participation rules have changed")
-                if team_id:
-                    team_data=next(tx.get(self._ref(Collection.TEAMS,team_id))).to_dict()
-                    active_ids={member.to_dict()["participant_user_id"] for member in tx.get(self.client.collection(Collection.TEAM_MEMBERS.value).where("team_id","==",team_id)) if member.to_dict().get("active")}
-                    if not team_data.get("active") or team_data.get("owner_user_id") != user_id or not set(members).issubset(active_ids): raise RegistrationValidation("Team or selected members are no longer active")
-                    if len(members)<current.get("min_team_size",1) or len(members)>current.get("max_team_size",100): raise RegistrationValidation("Event roster size is no longer valid")
-                existing=list(tx.get(self.client.collection(Collection.EVENT_PARTICIPATIONS.value).where("event_id","==",event.id)))
-                if any(set(part.to_dict().get("roster_snapshot",[])).intersection(members) for part in existing if part.to_dict().get("status") == "ACTIVE"): raise RegistrationConflict("A selected participant is already registered for this event")
-                occupied=sum(len(part.to_dict().get("roster_snapshot",[])) for part in existing if part.to_dict().get("status") == "ACTIVE")
-                if current.get("capacity") is not None and occupied+len(members)>current["capacity"]: raise RegistrationConflict("Event capacity has been reached")
-            for ref,member_id,event_id in claims: tx.create(ref,{"participant_user_id":member_id,"event_id":event_id,"registration_id":reg_id,"created_at":t})
-            for event,_,_,_ in resolved: tx.update(self._ref(Collection.EVENTS,event.id),{"updated_at":t})
-            tx.create(reg_ref,reg.to_firestore()); tx.create(pay_ref,payment.to_firestore())
-            for event,ptype,team_id,snapshot in resolved:
-                p=EventParticipationDocument(id=uuid4().hex,registration_id=reg_id,participant_user_id=user_id,event_id=event.id,participation_type=ptype,team_id=team_id,roster_snapshot=snapshot,created_at=t,updated_at=t)
-                tx.create(self._ref(Collection.EVENT_PARTICIPATIONS,p.id),p.to_firestore())
-        run_transaction(self.client,work); return reg
+            registration, payment, parts = self.prepare_registration(tx, user_id, selected, source)
+            if quote:
+                return {"amount_paise": payment.amount_paise}
+            self.write_registration(tx, registration, payment, parts)
+            return registration
+        return run_transaction(self.client, work)
     def _detail(self,user_id,reg):
         payment=self.payments.get_by_id(reg.payment_obligation_id); page=self.parts.bounded_filtered_list(filters=(("registration_id",reg.id),),limit=100)
         return reg,payment,page.items

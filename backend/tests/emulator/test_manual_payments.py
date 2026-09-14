@@ -205,12 +205,12 @@ def test_http_rbac_and_untrusted_fields(context):
 def test_historical_obligation_receipt_report_unchanged_after_fee_edit(context):
     from app.services.admin import AdminService
     client, _, registrations, manual = context
-    uid, reg, selected, _ = seed(context)
+    uid, reg, selected, roster = seed(context)
     # Explicit legacy obligation simulates a pre-change registration.
     client.collection("payment_obligations").document(reg.payment_obligation_id).update({"amount_paise": 20000})
     part = registrations._detail(uid, reg)[2][0]
     client.collection("events").document(part.event_id).update({"fee_paise": 15000})
-    assert registrations.create_registration(uuid4().hex, selected, quote=True)["amount_paise"] == 15000
+    assert registrations.create_registration(roster[1], selected, quote=True)["amount_paise"] == 15000
     order = manual.submit(uid, reg.id, ManualPaymentInput(utr="HISTORICAL123"))["payment"]
     assert order["amount_paise"] == 20000
     result = manual.review(order["id"], "admin", ManualReviewInput(action="APPROVE"))

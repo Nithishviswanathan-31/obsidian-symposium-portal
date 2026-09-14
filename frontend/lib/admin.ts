@@ -45,7 +45,7 @@ export type OnSpotTeam = {
   name: string;
   owner_user_id: string;
   active: boolean;
-  members: { participant_id: string; active: boolean }[];
+  members: { participant_id: string; active: boolean; display_name: string | null; email: string | null; college: string | null }[];
 };
 
 export type OnSpotRegistration = {
@@ -55,10 +55,10 @@ export type OnSpotRegistration = {
     participant_user_id: string;
     status: string;
     payment: { id: string; amount_paise: number; status: string };
-    participations: { id: string; event_id: string; participation_type: string; team_id: string | null; roster_snapshot: string[]; status: string }[];
+    participations: { id: string; event_id: string; participation_type: string; team_id: string | null; roster_snapshot: string[]; roster_names: string[]; event_name: string | null; team_name: string | null; status: string }[];
   };
   participant: OnSpotParticipant;
-  receipt: { registration_number: string; participant_name: string; event_names: string[]; team_names: string[]; selected_member_count: number; amount_paise: number; payment_status: string };
+  receipt: { registration_number: string; participant_name: string; event_names: string[]; team_names: string[]; selected_member_count: number; amount_paise: number; payment_status: string; source: "ON_SPOT"; payment_method: "MANUAL" };
 };
 
 export const searchOnSpotParticipants = (query: string) =>
@@ -67,5 +67,22 @@ export const createOnSpotParticipant = (payload: { email: string; full_name: str
   apiRequest<OnSpotParticipant>("/api/v1/admin/on-spot/participants", { method: "POST", body: JSON.stringify({ ...payload, contact_phone: payload.contact_phone || null, whatsapp_number: payload.whatsapp_number || null, college: payload.college || null, department: payload.department || null, course: payload.course || null, student_id: payload.student_id || null }) });
 export const onSpotTeams = (participantId: string) =>
   apiRequest<OnSpotTeam[]>(`/api/v1/admin/on-spot/participants/${encodeURIComponent(participantId)}/teams`);
-export const createOnSpotRegistration = (payload: { participant_id: string; selected_events: { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string | null }[]; payment_method: "MANUAL" }) =>
+export type OnSpotParticipantInput = {
+  email: string; full_name: string; password: string; contact_phone: string | null;
+  whatsapp_number: string | null; college: string | null; department: string | null;
+  course: string | null; student_id: string | null; year_of_study: number | null; semester: number | null;
+};
+export type OnSpotRegistrationInput = {
+  participant_id?: string;
+  selected_events: { event_code: string; participation_type: "INDIVIDUAL" | "TEAM"; team_id?: string | null; roster_participant_ids?: string[] }[];
+  payment_method: "MANUAL";
+  new_team?: {
+    name: string; leader_key: string; roster_keys: string[];
+    members: { key: string; participant_id?: string; new_participant?: OnSpotParticipantInput }[];
+  };
+  quoted_amount_paise?: number;
+};
+export const createOnSpotRegistration = (payload: OnSpotRegistrationInput) =>
   apiRequest<OnSpotRegistration>("/api/v1/admin/on-spot/registrations", { method: "POST", body: JSON.stringify(payload) });
+export const quoteOnSpotRegistration = (payload: OnSpotRegistrationInput) =>
+  apiRequest<{ amount_paise: number }>("/api/v1/admin/on-spot/registrations/quote", { method: "POST", body: JSON.stringify(payload) });

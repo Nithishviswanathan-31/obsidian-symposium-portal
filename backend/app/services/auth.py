@@ -157,6 +157,38 @@ class AuthService:
             return None
         return UserDocument.from_firestore(snapshot.id, snapshot.to_dict())
 
+    def prepare_participant(self, *, email, full_name, password, **profile):
+        """Prepare credentials once outside retry callbacks; no account/session writes."""
+        timestamp = _now()
+        user_id = uuid4().hex
+        user = UserDocument(
+            id=user_id, email=email.strip(), normalized_email=normalize_email(email),
+            full_name=full_name.strip(), password_hash=self.hash_password(password),
+            created_at=timestamp, updated_at=timestamp,
+        )
+        participant = ParticipantDocument(
+            id=user_id, user_id=user_id, created_at=timestamp, updated_at=timestamp, **profile,
+        )
+        return user, participant
+
+    def participant_claim(self, user):
+        return self.client.collection(SupportingCollection.UNIQUE_CLAIMS.value).document(
+            claim_id("user-email", user.normalized_email)
+        )
+
+    def validate_prepared_participant(self, tx, user):
+        snapshot = _transaction_snapshot(tx, self.participant_claim(user))
+        if snapshot is not None and snapshot.exists:
+            raise DuplicateEmailError()
+
+    def write_prepared_participant(self, tx, user, participant):
+        tx.create(self.participant_claim(user), {
+            "namespace": "user-email", "normalized_value": user.normalized_email,
+            "target_id": user.id, "created_at": user.created_at,
+        })
+        tx.create(self._user_ref(user.id), user.to_firestore())
+        tx.create(self._participant_ref(user.id), participant.to_firestore())
+
     def register(
         self, *, email: str, full_name: str, password: str,
         contact_phone: str | None = None, whatsapp_number: str | None = None,
@@ -164,35 +196,16 @@ class AuthService:
         course: str | None = None, student_id: str | None = None,
         year_of_study: int | None = None, semester: int | None = None,
     ) -> tuple[dict[str, Any], str]:
-        normalized = normalize_email(email)
-        password_hash = self.hash_password(password)
-        user_id = uuid4().hex
-        now = _now()
-        user = UserDocument(
-            id=user_id, email=email.strip(), normalized_email=normalized, full_name=full_name.strip(),
-            password_hash=password_hash, created_at=now, updated_at=now,
+        user, participant = self.prepare_participant(
+            email=email, full_name=full_name, password=password,
+            contact_phone=contact_phone, whatsapp_number=whatsapp_number, college=college,
+            department=department, course=course, student_id=student_id,
+            year_of_study=year_of_study, semester=semester,
         )
-        participant = ParticipantDocument(
-            id=user_id, user_id=user_id, contact_phone=contact_phone,
-            whatsapp_number=whatsapp_number, college=college, department=department,
-            course=course, student_id=student_id, year_of_study=year_of_study,
-            semester=semester, created_at=now, updated_at=now,
-        )
-        claim_ref = self.client.collection(SupportingCollection.UNIQUE_CLAIMS.value).document(
-            claim_id("user-email", normalized)
-        )
-        user_ref, participant_ref = self._user_ref(user_id), self._participant_ref(user_id)
 
         def create(txn):
-            existing_claim = _transaction_snapshot(txn, claim_ref)
-            if existing_claim is not None and existing_claim.exists:
-                raise DuplicateEmailError()
-            txn.create(claim_ref, {
-                "namespace": "user-email", "normalized_value": normalized,
-                "target_id": user_id, "created_at": now,
-            })
-            txn.create(user_ref, user.to_firestore())
-            txn.create(participant_ref, participant.to_firestore())
+            self.validate_prepared_participant(txn, user)
+            self.write_prepared_participant(txn, user, participant)
 
         try:
             run_transaction(self.client, create)
